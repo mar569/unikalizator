@@ -54,6 +54,10 @@ class VideoPipeline:
                 total,
                 out_path.name,
             )
+            if progress_callback:
+                # Пока FFmpeg кодирует один вариант, в БД иначе долго остаётся 0%.
+                started_pct = max(1.0, (index / total) * 100.0)
+                progress_callback(started_pct)
             try:
                 if processing_profile and uses_fast_uniqualize_path(processing_profile):
                     seed = job_id * 10_000 + entry.variant_number

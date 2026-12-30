@@ -35,7 +35,7 @@ class VideoService:
         if job.status == JobStatusEnum.PROCESSING:
             logger.warning("job %s recovery re-run (was PROCESSING)", job_id)
 
-        self._jobs.set_status(job, JobStatusEnum.PROCESSING, progress=0.0)
+        self._jobs.set_status(job, JobStatusEnum.PROCESSING, progress=1.0)
         self._jobs.add_log(job_id, "INFO", "Processing started")
         self._session.commit()
         logger.info(
@@ -75,6 +75,16 @@ class VideoService:
             variants = build_variant_configs(base_config, job.variants_count)
             template_name = template.name
 
+        source_path = Path(job.source_file)
+        if not source_path.is_file():
+            self._jobs.set_status(
+                job,
+                JobStatusEnum.FAILED,
+                error_message=f"Исходник не найден на сервере: {source_path}",
+            )
+            self._session.commit()
+            return
+
         output_dir = self._storage.output_dir_for_job(job_id)
 
         def on_progress(value: float) -> None:
@@ -84,7 +94,7 @@ class VideoService:
         try:
             manifest, _report = self._pipeline.process_variants(
                 job_id=job_id,
-                source_path=Path(job.source_file),
+                source_path=source_path,
                 output_dir=output_dir,
                 variants=variants,
                 progress_callback=on_progress,

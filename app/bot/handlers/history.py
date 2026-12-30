@@ -39,10 +39,17 @@ async def show_history(callback: CallbackQuery) -> None:
     lines = []
     buttons = []
     for job in jobs:
+        prog = int(job.progress)
+        if job.status == JobStatusEnum.PROCESSING and prog < 100:
+            prog_line = f"прогресс {prog}% (кодирование FFmpeg на сервере)"
+        elif job.status == JobStatusEnum.QUEUED:
+            prog_line = "в очереди — выполняется предыдущая задача" if prog == 0 else f"прогресс {prog}%"
+        else:
+            prog_line = f"прогресс {prog}%"
         lines.append(
             f"#{job.id} • {job.source_filename}\n"
             f"{job.status.value} • {job.variants_count} вар. • {_job_mode_label(job)}\n"
-            f"прогресс {int(job.progress)}%"
+            f"{prog_line}"
         )
         buttons.append(
             [InlineKeyboardButton(text=f"Детали #{job.id}", callback_data=f"hist:{job.id}")]
@@ -81,6 +88,7 @@ async def history_detail(callback: CallbackQuery) -> None:
         f"Файл: {job.source_filename}\n"
         f"Режим: {_job_mode_label(job)}\n"
         f"Статус: {job.status.value}\n"
+        f"Прогресс: {int(job.progress)}%\n"
         f"Вариантов: {job.variants_count}\n"
         f"Ошибка: {job.error_message or '—'}\n\n"
         f"Результаты:\n{outputs}"
