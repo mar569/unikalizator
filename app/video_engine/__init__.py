@@ -1,0 +1,1 @@
+"""Video Processing Engine (реализация модулей — этап 3)."""

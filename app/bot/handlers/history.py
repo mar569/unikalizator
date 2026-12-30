@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+from aiogram import F, Router
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+
+from app.bot.db import run_db
+from app.bot.keyboards.common import back_to_menu_kb
+from app.database.models import JobStatusEnum, OutputFileStatus
+from app.database.repositories import UserRepository
+from app.services.job_service import JobService
+from app.services.notify_service import resend_variant
+
+router = Router(name="history")
+
+
+def _job_mode_label(job) -> str:
+    if job.processing_profile:
+        return job.processing_profile.upper()
+    if job.template:
+        return job.template.name
+    return "—"
+
+
+@router.callback_query(F.data == "menu:history")
+async def show_history(callback: CallbackQuery) -> None:
+    async def load(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).list_history(user.id)
+
+    jobs = await run_db(load)
+    if not jobs:
+        await callback.message.edit_text("История пуста.", reply_markup=back_to_menu_kb())
+        await callback.answer()
+        return
+
+    lines = []
+    buttons = []
+    for job in jobs:
+        lines.append(
+            f"#{job.id} • {job.source_filename}\n"
+            f"{job.status.value} • {job.variants_count} вар. • {_job_mode_label(job)}\n"
+            f"прогресс {int(job.progress)}%"
+        )
+        buttons.append(
+            [InlineKeyboardButton(text=f"Детали #{job.id}", callback_data=f"hist:{job.id}")]
+        )
+    buttons.append([InlineKeyboardButton(text="◀️ Назад", callback_data="menu:main")])
+    await callback.message.edit_text(
+        "📂 История обработок:\n\n" + "\n\n".join(lines[:10]),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.regexp(r"^hist:\d+$"))
+async def history_detail(callback: CallbackQuery) -> None:
+    job_id = int(callback.data.split(":")[-1])
+
+    async def load(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).get_job(job_id, user.id)
+
+    job = await run_db(load)
+    if not job:
+        await callback.answer("Задача не найдена", show_alert=True)
+        return
+
+    outputs = "\n".join(
+        f"  v{o.variant_number}: {o.status.value} ({o.file_size} bytes)"
+        for o in sorted(job.outputs, key=lambda x: x.variant_number)
+    ) or "  (нет файлов)"
+
+    text = (
+        f"Задача #{job.id}\n"
+        f"Файл: {job.source_filename}\n"
+        f"Режим: {_job_mode_label(job)}\n"
+        f"Статус: {job.status.value}\n"
+        f"Вариантов: {job.variants_count}\n"
+        f"Ошибка: {job.error_message or '—'}\n\n"
+        f"Результаты:\n{outputs}"
+    )
+    rows = []
+    for o in sorted(job.outputs, key=lambda x: x.variant_number):
+        if o.status == OutputFileStatus.READY and o.file_path:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"📤 Отправить v{o.variant_number}",
+                        callback_data=f"hist:resend:{job_id}:{o.variant_number}",
+                    )
+                ]
+            )
+    if job.status in {JobStatusEnum.QUEUED, JobStatusEnum.PROCESSING, JobStatusEnum.PENDING}:
+        rows.append(
+            [InlineKeyboardButton(text="⏹ Отменить", callback_data=f"hist:cancel:{job_id}")]
+        )
+    rows.append(
+        [InlineKeyboardButton(text="🔁 Повторить рендер", callback_data=f"hist:retry:{job_id}")]
+    )
+    rows.append([InlineKeyboardButton(text="🗑 Удалить результаты", callback_data=f"hist:del:{job_id}")])
+    rows.append([InlineKeyboardButton(text="◀️ История", callback_data="menu:history")])
+
+    await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("hist:resend:"))
+async def history_resend(callback: CallbackQuery) -> None:
+    parts = callback.data.split(":")
+    job_id = int(parts[2])
+    variant = int(parts[3])
+
+    async def load(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        job = JobService(session).get_job(job_id, user.id)
+        if not job:
+            return None
+        for o in job.outputs:
+            if o.variant_number == variant:
+                return o
+        return None
+
+    output = await run_db(load)
+    if not output or output.status != OutputFileStatus.READY:
+        await callback.answer("Файл недоступен", show_alert=True)
+        return
+    ok = resend_variant(callback.from_user.id, output.file_path, variant)
+    await callback.answer("Отправлено в чат" if ok else "Не удалось отправить")
+
+
+@router.callback_query(F.data.startswith("hist:cancel:"))
+async def history_cancel(callback: CallbackQuery) -> None:
+    job_id = int(callback.data.split(":")[-1])
+
+    async def work(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).cancel_job(job_id, user.id)
+
+    ok = await run_db(work)
+    await callback.answer("Задача отменена" if ok else "Нельзя отменить", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("hist:retry:"))
+async def history_retry(callback: CallbackQuery) -> None:
+    job_id = int(callback.data.split(":")[-1])
+
+    async def work(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).requeue_job(job_id, user.id)
+
+    new_job = await run_db(work)
+    if not new_job:
+        await callback.answer(
+            "Не удалось повторить (нет исходника или режима обработки)",
+            show_alert=True,
+        )
+        return
+    await callback.answer(f"Новая задача #{new_job.id} в очереди")
+    await callback.message.answer(
+        f"🔁 Повторный рендер запущен.\nЗадача #{new_job.id} • {new_job.variants_count} вариант(ов)."
+    )
+
+
+@router.callback_query(F.data.startswith("hist:del:"))
+async def history_delete_outputs(callback: CallbackQuery) -> None:
+    job_id = int(callback.data.split(":")[-1])
+
+    async def work(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).delete_job_outputs(job_id, user.id)
+
+    ok = await run_db(work)
+    await callback.answer("Результаты удалены" if ok else "Не удалось")

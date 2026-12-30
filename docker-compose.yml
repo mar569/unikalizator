@@ -1,0 +1,88 @@
+# Local development on Windows/Linux — exposes Postgres/Redis ports.
+
+name: reels-unique-studio-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reels}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reels}
+      POSTGRES_DB: ${POSTGRES_DB:-reels_unique_studio}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reels -d reels_unique_studio"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://reels:reels@postgres:5432/reels_unique_studio
+      REDIS_URL: redis://redis:6379/0
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./storage:/app/storage
+
+  bot:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://reels:reels@postgres:5432/reels_unique_studio
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /app/storage
+      APP_ENV: development
+    volumes:
+      - ./storage:/app/storage
+      - ./fonts:/app/fonts
+      - ./assets:/app/assets
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["bot"]
+    restart: unless-stopped
+
+  worker:
+    build: .
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://reels:reels@postgres:5432/reels_unique_studio
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /app/storage
+    volumes:
+      - ./storage:/app/storage
+      - ./fonts:/app/fonts
+      - ./assets:/app/assets
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["worker"]
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

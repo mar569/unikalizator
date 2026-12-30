@@ -1,0 +1,127 @@
+# Production stack — VPS (no public DB/Redis ports, single bot polling).
+
+name: reels-unique-studio
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app-env: &app-env
+  env_file:
+    - .env
+  environment:
+    APP_ENV: production
+    STORAGE_PATH: /app/storage
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-reels}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-reels_unique_studio}
+    REDIS_URL: redis://redis:6379/0
+  networks:
+    - reels_internal
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reels}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-reels_unique_studio}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reels} -d ${POSTGRES_DB:-reels_unique_studio}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reels_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - reels_internal
+
+  migrate:
+    build: .
+    <<: *app-env
+    user: "0:0"
+    restart: "no"
+    logging: *default-logging
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - storage_data:/app/storage
+
+  bot:
+    build: .
+    <<: *app-env
+    user: "0:0"
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["bot"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - storage_data:/app/storage
+      - fonts_data:/app/fonts
+      - assets_data:/app/assets
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.main", "check", "--skip-ffmpeg"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 40s
+    # Exactly one polling bot — do not scale this service.
+    deploy:
+      replicas: 1
+
+  worker:
+    build: .
+    <<: *app-env
+    user: "0:0"
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - storage_data:/app/storage
+      - fonts_data:/app/fonts
+      - assets_data:/app/assets
+
+networks:
+  reels_internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  storage_data:
+  fonts_data:
+  assets_data:

@@ -1,0 +1,30 @@
+# CI: tests on push/PR — deployment to VPS is manual via scripts/deploy.sh (SSH).
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+      - name: Pytest
+        env:
+          BOT_TOKEN: test-token
+          TELEGRAM_ADMIN_IDS: "1"
+          DATABASE_URL: postgresql+psycopg://u:p@localhost/db
+          REDIS_URL: redis://localhost:6379/0
+          APP_ENV: testing
+        run: pytest -q
+      - name: Validate docker-compose prod syntax
+        run: |
+          docker compose -f docker-compose.prod.yml config > /dev/null

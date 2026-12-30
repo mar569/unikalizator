@@ -1,0 +1,57 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+dist/
+build/
+*.egg-info/
+.eggs/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+coverage.xml
+htmlcov/
+.coverage
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Test media (large binaries — keep locally)
+test_media/*.mp4
+
+# Storage (user data)
+storage/input/*
+storage/output/*
+storage/temp/*
+!storage/input/.gitkeep
+!storage/output/.gitkeep
+!storage/temp/.gitkeep
+
+# Logs
+logs/
+*.log
+
+# Backups & local data mounts (VPS)
+backups/
+data/
+
+# Secrets
+*.pem
+*.key
+id_rsa*
+
+# OS
+Thumbs.db
+.DS_Store

@@ -1,0 +1,23 @@
+# OPTIONAL: copy to deploy-vps.yml and configure GitHub Secrets.
+# Secrets required:
+#   VPS_HOST — IP or hostname
+#   VPS_USER — SSH user (e.g. deploy)
+#   VPS_SSH_KEY — private key (NOT stored in repo)
+#   VPS_PROJECT_PATH — e.g. /opt/reels-unique-studio
+#
+# name: Deploy VPS
+# on:
+#   workflow_dispatch:
+# jobs:
+#   deploy:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - name: SSH deploy
+#         uses: appleboy/ssh-action@v1
+#         with:
+#           host: ${{ secrets.VPS_HOST }}
+#           username: ${{ secrets.VPS_USER }}
+#           key: ${{ secrets.VPS_SSH_KEY }}
+#           script: |
+#             cd ${{ secrets.VPS_PROJECT_PATH }}
+#             ./scripts/deploy.sh
