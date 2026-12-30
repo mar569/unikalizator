@@ -4,15 +4,17 @@ from enum import StrEnum
 
 
 class ProcessingProfile(StrEnum):
-    UNIQUALIZE = "uniqualize"
+    """Сила стандартной уникализации (один пайплайн FFmpeg под капотом)."""
+
     SOFT = "soft"
     MEDIUM = "medium"
     STRONG = "strong"
 
 
+DEFAULT_PROCESSING_PROFILE = ProcessingProfile.MEDIUM
+
 PROFILE_LABELS: dict[ProcessingProfile, str] = {
-    ProcessingProfile.UNIQUALIZE: "⚡ Уникализация Pro (рекомендуется)",
-    ProcessingProfile.SOFT: "Soft — лёгкая уникализация",
-    ProcessingProfile.MEDIUM: "Medium — стандарт",
-    ProcessingProfile.STRONG: "Strong — максимум отличий",
+    ProcessingProfile.SOFT: "Мягкая — едва заметно глазу",
+    ProcessingProfile.MEDIUM: "Стандарт — рекомендуется",
+    ProcessingProfile.STRONG: "Сильная — больше отличий для алгоритмов",
 }

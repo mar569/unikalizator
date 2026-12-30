@@ -22,15 +22,15 @@ def back_to_menu_kb() -> InlineKeyboardMarkup:
     )
 
 
-def processing_profile_kb() -> InlineKeyboardMarkup:
+def processing_strength_kb() -> InlineKeyboardMarkup:
+    """Сила стандартной уникализации (не отдельный режим)."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚡ Уникализация Pro", callback_data="profile:uniqualize")],
-            [InlineKeyboardButton(text="🌤 Soft", callback_data="profile:soft")],
-            [InlineKeyboardButton(text="⚖️ Medium", callback_data="profile:medium")],
-            [InlineKeyboardButton(text="🔥 Strong", callback_data="profile:strong")],
-            [InlineKeyboardButton(text="🧩 Свой шаблон", callback_data="profile:custom")],
-            [InlineKeyboardButton(text="◀️ Отмена", callback_data="menu:main")],
+            [InlineKeyboardButton(text="🌤 Мягкая", callback_data="profile:soft")],
+            [InlineKeyboardButton(text="⚖️ Стандарт", callback_data="profile:medium")],
+            [InlineKeyboardButton(text="🔥 Сильная", callback_data="profile:strong")],
+            [InlineKeyboardButton(text="🧩 Свой шаблон (Advanced)", callback_data="profile:custom")],
+            [InlineKeyboardButton(text="◀️ Назад к сводке", callback_data="job:back_confirm")],
         ]
     )
 
@@ -53,11 +53,12 @@ def variants_kb() -> InlineKeyboardMarkup:
 
 def confirm_job_kb(*, show_change_variants: bool = True) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="✅ Запустить обработку", callback_data="job:confirm")],
+        [InlineKeyboardButton(text="✅ Уникализировать", callback_data="job:confirm")],
+        [InlineKeyboardButton(text="🎚 Сила обработки", callback_data="job:strength")],
     ]
     if show_change_variants:
         rows.append(
-            [InlineKeyboardButton(text="🔢 Изменить количество", callback_data="job:variants")]
+            [InlineKeyboardButton(text="🔢 Количество файлов", callback_data="job:variants")]
         )
     rows.append([InlineKeyboardButton(text="◀️ Отмена", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

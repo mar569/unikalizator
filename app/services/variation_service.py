@@ -82,7 +82,7 @@ def build_variants_for_profile(
             profile=profile,
             variant_index=number,
         )
-        label = f"Уникальный {number}" if profile == ProcessingProfile.UNIQUALIZE else f"Вариант {number}"
+        label = f"Вариант {number}"
         cfg = knobs_to_template_config(knobs, label=f"{base_name} — {label}")
         entries.append(
             VariantManifestEntry(

@@ -13,9 +13,10 @@ from app.bot.telegram_ui import safe_edit_text
 from app.bot.keyboards.common import (
     confirm_job_kb,
     main_menu_kb,
-    processing_profile_kb,
+    processing_strength_kb,
     variants_kb,
 )
+from app.schemas.processing_profile import DEFAULT_PROCESSING_PROFILE
 from app.bot.states import CreateVideoStates
 from app.core.config import get_settings
 from app.database.repositories import UserRepository
@@ -44,15 +45,16 @@ def _job_summary(data: dict) -> str:
             label = PROFILE_LABELS[ProcessingProfile(profile)]
         except (KeyError, ValueError):
             label = profile
-        mode_line = f"• Профиль: {label}"
+        mode_line = f"• Уникализация: {label}"
     else:
-        mode_line = f"• Шаблон: {data.get('template_name', '—')}"
+        mode_line = f"• Шаблон (Advanced): {data.get('template_name', '—')}"
     count = data.get("variants_count", get_settings().default_variants_count)
     return (
-        "Сводка:\n"
+        "Готово к уникализации:\n"
         f"• Файл: {data.get('source_filename')}\n"
         f"{mode_line}\n"
-        f"• Вариантов: {count} (по умолчанию — 1)"
+        f"• Готовых файлов: {count}\n\n"
+        "Под капотом: микро-скорость, кадр, цвет, зерно, звук, новые метаданные."
     )
 
 
@@ -178,19 +180,17 @@ async def _finish_video_upload(
             variants_count=settings.default_variants_count,
             template_id=None,
             template_name=None,
-            processing_profile=None,
+            processing_profile=DEFAULT_PROCESSING_PROFILE.value,
             job_submitting=False,
             upload_in_progress=False,
         )
-        await state.set_state(CreateVideoStates.choose_profile)
+        await state.set_state(CreateVideoStates.confirm)
         try:
             await message.bot.delete_message(message.chat.id, progress_message_id)
         except Exception:
             pass
-        await message.answer(
-            "Файл принят. Выберите профиль обработки:",
-            reply_markup=processing_profile_kb(),
-        )
+        data = await state.get_data()
+        await message.answer(_job_summary(data), reply_markup=confirm_job_kb())
     except Exception as exc:
         logger.exception("video upload failed for user %s", message.from_user.id)
         destination.unlink(missing_ok=True)
@@ -226,6 +226,26 @@ async def video_without_upload_flow(message: Message, state: FSMContext) -> None
         f"До {get_settings().max_video_size_mb} MB при Local Bot API на сервере.",
         reply_markup=main_menu_kb(),
     )
+
+
+@router.callback_query(CreateVideoStates.confirm, F.data == "job:strength")
+async def change_strength_from_confirm(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(CreateVideoStates.choose_profile)
+    await callback.message.edit_text(
+        "Сила уникализации (один и тот же движок, разная интенсивность):",
+        reply_markup=processing_strength_kb(),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "job:back_confirm")
+async def back_to_confirm(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    if not data.get("source_path"):
+        await callback.answer("Нет активной загрузки", show_alert=True)
+        return
+    await _show_confirm(callback, state, edit=True)
+    await callback.answer()
 
 
 @router.callback_query(CreateVideoStates.choose_profile, F.data.startswith("profile:"))

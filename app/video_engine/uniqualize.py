@@ -28,8 +28,6 @@ def derive_uniqualize_knobs(
     if profile == ProcessingProfile.SOFT:
         tier = 0.55
     elif profile == ProcessingProfile.MEDIUM:
-        tier = 0.85
-    elif profile == ProcessingProfile.UNIQUALIZE:
         tier = 1.0
     elif profile == ProcessingProfile.STRONG:
         tier = 1.15
@@ -237,11 +235,5 @@ def render_uniqualize_variant(
 
 
 def uses_fast_uniqualize_path(profile: ProcessingProfile | None) -> bool:
-    if profile is None:
-        return False
-    return profile in {
-        ProcessingProfile.UNIQUALIZE,
-        ProcessingProfile.SOFT,
-        ProcessingProfile.MEDIUM,
-        ProcessingProfile.STRONG,
-    }
+    """Шаблоны Advanced — отдельный медленный пайплайн; профили — всегда уникализация."""
+    return profile is not None

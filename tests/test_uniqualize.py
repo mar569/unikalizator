@@ -5,8 +5,8 @@ from app.video_engine.uniqualize import derive_uniqualize_knobs, knobs_to_templa
 
 
 def test_uniqualize_knobs_deterministic() -> None:
-    a = derive_uniqualize_knobs(42, profile=ProcessingProfile.UNIQUALIZE, variant_index=1)
-    b = derive_uniqualize_knobs(42, profile=ProcessingProfile.UNIQUALIZE, variant_index=1)
+    a = derive_uniqualize_knobs(42, profile=ProcessingProfile.MEDIUM, variant_index=1)
+    b = derive_uniqualize_knobs(42, profile=ProcessingProfile.MEDIUM, variant_index=1)
     assert a.playback_speed == b.playback_speed
     assert a.seed == 42
 
@@ -18,7 +18,7 @@ def test_uniqualize_tier_stronger_than_soft() -> None:
 
 
 def test_uniqualize_fast_export_preset() -> None:
-    knobs = derive_uniqualize_knobs(1, profile=ProcessingProfile.UNIQUALIZE, variant_index=1)
+    knobs = derive_uniqualize_knobs(1, profile=ProcessingProfile.MEDIUM, variant_index=1)
     cfg = knobs_to_template_config(knobs, label="test")
     assert cfg.export.preset == "veryfast"
     assert cfg.export.crf >= 18
