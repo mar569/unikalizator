@@ -137,6 +137,7 @@ class JobRepository:
         now = datetime.now(timezone.utc)
         zero_cutoff = now - timedelta(minutes=zero_progress_minutes)
         queued_cutoff = now - timedelta(minutes=queued_minutes)
+        encode_stuck_cutoff = now - timedelta(minutes=45)
         stmt = select(ProcessingJob).where(
             (
                 (ProcessingJob.status == JobStatusEnum.PROCESSING)
@@ -152,6 +153,13 @@ class JobRepository:
                 (ProcessingJob.status == JobStatusEnum.PROCESSING)
                 & ProcessingJob.started_at.is_(None)
                 & (ProcessingJob.created_at < zero_cutoff)
+            )
+            | (
+                (ProcessingJob.status == JobStatusEnum.PROCESSING)
+                & (ProcessingJob.progress >= 1.0)
+                & (ProcessingJob.progress < 100.0)
+                & ProcessingJob.started_at.isnot(None)
+                & (ProcessingJob.started_at < encode_stuck_cutoff)
             )
         )
         if exclude_job_id is not None:

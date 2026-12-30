@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import logging
 import random
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from app.core.config import get_settings
@@ -15,6 +17,25 @@ from app.video_engine.crop import build_scale_crop_filter
 from app.video_engine.exporter import _validate_output
 from app.video_engine.filters import build_color_filter
 from app.video_engine.probe import VideoStreamInfo, probe_video
+
+logger = logging.getLogger(__name__)
+
+
+def export_dimensions_for_source(
+    source: VideoStreamInfo,
+    *,
+    max_width: int,
+    max_height: int,
+) -> tuple[int, int]:
+    """Сохраняем разрешение источника (не апскейл) — быстрее на слабом VPS."""
+    w = max(2, int(source.width) - int(source.width) % 2)
+    h = max(2, int(source.height) - int(source.height) % 2)
+    if w <= max_width and h <= max_height:
+        return w, h
+    scale = min(max_width / w, max_height / h)
+    w = max(2, int(w * scale) - int(w * scale) % 2)
+    h = max(2, int(h * scale) - int(h * scale) % 2)
+    return w, h
 
 
 def derive_uniqualize_knobs(
@@ -41,13 +62,14 @@ def derive_uniqualize_knobs(
         crop_x=round(rng.uniform(-0.045, 0.045) * spread, 4),
         crop_y=round(rng.uniform(-0.04, 0.04) * spread, 4),
         scale=round(1.0 + rng.uniform(0.01, 0.045) * spread, 4),
-        rotation=round(rng.uniform(-0.8, 0.8) * spread, 3),
+        # rotate/noise на полном кадре — в разы замедляют libx264 на VPS (выглядит как «зависание»).
+        rotation=0.0,
         hue=round(rng.uniform(-5.5, 5.5) * spread, 2),
         saturation=round(1.0 + rng.uniform(-0.04, 0.08) * spread, 4),
-        brightness=round(rng.uniform(0.01, 0.045) * spread, 4),
+        brightness=round(min(0.06, rng.uniform(0.01, 0.045) * spread), 4),
         contrast=round(1.0 + rng.uniform(0.0, 0.06) * spread, 4),
         gamma=round(1.0 + rng.uniform(0.0, 0.03) * spread, 4),
-        grain_strength=int(min(8, max(1, rng.randint(2, 5) * tier))),
+        grain_strength=0,
         audio_volume=round(1.0 + rng.uniform(-0.04, 0.03) * spread, 4),
         audio_highpass_hz=35 if tier > 0.7 else 0,
         strip_metadata=True,
@@ -135,6 +157,7 @@ def render_uniqualize_variant(
     variant_number: int = 1,
     label: str = "",
     timeout_seconds: int | None = None,
+    encode_progress: Callable[[float], None] | None = None,
 ) -> tuple[VideoStreamInfo, VariantRenderReport]:
     """Быстрый однопроходный рендер без overlay/drawtext — цель: минуты, не десятки минут."""
     settings = get_settings()
@@ -145,6 +168,14 @@ def render_uniqualize_variant(
     source_info = probe_video(source)
     source_summary = probe_summary(source)
     output.parent.mkdir(parents=True, exist_ok=True)
+
+    out_w, out_h = export_dimensions_for_source(
+        source_info,
+        max_width=settings.default_output_width,
+        max_height=settings.default_output_height,
+    )
+    config.export.width = out_w
+    config.export.height = out_h
 
     export = config.export
     vf = _video_filter_chain(config, source_info, knobs)
@@ -194,7 +225,23 @@ def render_uniqualize_variant(
         args.extend(["-map_metadata", "-1", "-fflags", "+bitexact"])
     args.append(str(output))
 
-    result = run_command(args, timeout_seconds=timeout_seconds)
+    duration = max(0.1, source_info.duration or 0.1)
+    logger.info(
+        "uniqualize ffmpeg start variant=%s duration=%.1fs %dx%d -> %dx%d",
+        variant_number,
+        duration,
+        source_info.width,
+        source_info.height,
+        out_w,
+        out_h,
+    )
+
+    result = run_command(
+        args,
+        timeout_seconds=timeout_seconds,
+        progress_duration_seconds=duration,
+        on_encode_progress=encode_progress,
+    )
     if result.returncode != 0:
         raise FFmpegError(
             f"uniqualize ffmpeg failed: {result.stderr[-2000:]}",

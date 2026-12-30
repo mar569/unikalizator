@@ -66,6 +66,14 @@ class VideoPipeline:
                         profile=processing_profile,
                         variant_index=entry.variant_number,
                     )
+                    encode_cb = None
+                    if progress_callback:
+                        span_start = max(1.0, (index / total) * 100.0)
+                        span_end = ((index + 1) / total) * 100.0
+
+                        def encode_cb(ratio: float, _s=span_start, _e=span_end) -> None:
+                            progress_callback(_s + ratio * (_e - _s))
+
                     _, variant_report = render_uniqualize_variant(
                         source_path,
                         out_path,
@@ -73,6 +81,7 @@ class VideoPipeline:
                         knobs,
                         variant_number=entry.variant_number,
                         label=entry.label,
+                        encode_progress=encode_cb,
                     )
                 else:
                     _, variant_report = render_variant(

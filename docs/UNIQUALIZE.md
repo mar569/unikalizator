@@ -17,4 +17,7 @@
 
 Скорость на VPS: `UNIQUALIZE_FFMPEG_PRESET=veryfast`, `DEFAULT_VARIANTS_COUNT=1`.
 
+На CPU без GPU **не используются** фильтры `noise` и `rotate` (на полном 1080p они дают «вечный» 1% прогресса).
+Разрешение выхода = источник (без апскейла), прогресс обновляется по `-progress` FFmpeg.
+
 Мониторинг: `docker compose -f docker-compose.prod.yml logs worker -f`.

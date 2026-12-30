@@ -62,15 +62,21 @@ def process_video_job(self, job_id: int) -> dict[str, str]:
     if not disk["ok"]:
         raise RuntimeError(f"Low disk space on storage: {disk['free_gb']} GB free")
 
+    from app.core.job_lock import job_process_lock
+
     try:
-        with session_scope() as session:
-            jobs = JobRepository(session)
-            job = jobs.get(job_id)
-            if not job:
-                return {"status": "missing"}
-            telegram_id = job.user.telegram_id
-            VideoService(session).run_job(job_id)
-            session.refresh(job)
+        with job_process_lock(job_id) as acquired:
+            if not acquired:
+                logger.info("job %s skipped: another worker task holds the lock", job_id)
+                return {"status": "skipped", "job_id": str(job_id)}
+            with session_scope() as session:
+                jobs = JobRepository(session)
+                job = jobs.get(job_id)
+                if not job:
+                    return {"status": "missing"}
+                telegram_id = job.user.telegram_id
+                VideoService(session).run_job(job_id)
+                session.refresh(job)
     except (ConnectionError, TimeoutError, OSError) as exc:
         from app.core.config import get_settings
 
