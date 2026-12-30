@@ -9,6 +9,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.bot.db import run_db
+from app.bot.telegram_ui import safe_edit_text
 from app.bot.keyboards.common import (
     confirm_job_kb,
     main_menu_kb,
@@ -20,6 +21,7 @@ from app.core.config import get_settings
 from app.database.repositories import UserRepository
 from app.schemas.processing_profile import PROFILE_LABELS, ProcessingProfile
 from app.services.job_service import JobService
+from app.services.telegram_download import download_telegram_file
 from app.services.storage_service import StorageService
 from app.services.template_service import TemplateService
 from app.services.video_service import VideoService
@@ -71,7 +73,8 @@ async def _show_confirm(message_or_cb, state: FSMContext, *, edit: bool) -> None
 async def start_create(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(CreateVideoStates.waiting_video)
-    await callback.message.edit_text(
+    await safe_edit_text(
+        callback.message,
         "Отправьте готовый вертикальный MP4 из CapCut (как видео или документ).",
         reply_markup=main_menu_kb(),
     )
@@ -153,7 +156,7 @@ async def _finish_video_upload(
 ) -> None:
     settings = get_settings()
     try:
-        await message.bot.download(file_id, destination=destination)
+        await download_telegram_file(message.bot, file_id, destination)
 
         def validate(session):
             VideoService(session).validate_source_file(destination)

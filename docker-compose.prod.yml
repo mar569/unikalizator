@@ -109,6 +109,7 @@ services:
       - storage_data:/app/storage
       - fonts_data:/app/fonts
       - assets_data:/app/assets
+      - telegram_bot_api_data:/var/lib/telegram-bot-api:ro
     healthcheck:
       test: ["CMD", "python", "-m", "app.main", "check", "--skip-ffmpeg"]
       interval: 60s

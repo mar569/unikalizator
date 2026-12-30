@@ -34,6 +34,9 @@ docker compose -f docker-compose.prod.yml ps
 # должен быть telegram-bot-api + bot + worker
 ```
 
+Контейнер `bot` монтирует тот же volume `telegram_bot_api_data`, что и `telegram-bot-api`
+(только чтение), чтобы копировать большие файлы с диска без HTTP 404.
+
 ## Шаг 3 — использование
 
 1. `/start` → «Создать видео» → отправьте MP4 (в т.ч. ~135 MB).
