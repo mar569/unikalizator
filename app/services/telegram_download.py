@@ -4,6 +4,7 @@ import logging
 import shutil
 from pathlib import Path
 
+import httpx
 from aiogram import Bot
 
 from app.core.config import get_settings
@@ -13,10 +14,54 @@ logger = logging.getLogger(__name__)
 _LOCAL_API_FILES_ROOT = Path("/var/lib/telegram-bot-api")
 
 
+def _local_api_download_urls(base: str, token: str, raw_path: str) -> list[str]:
+    """Local Bot API: без лишнего '/' между token и абсолютным путём (иначе 404)."""
+    base = base.rstrip("/")
+    urls: list[str] = []
+    if raw_path.startswith("/"):
+        urls.append(f"{base}/file/bot{token}{raw_path}")
+    stripped = raw_path.lstrip("/")
+    urls.append(f"{base}/file/bot{token}/{stripped}")
+    # dedupe preserving order
+    seen: set[str] = set()
+    out: list[str] = []
+    for u in urls:
+        if u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+async def _download_via_local_http(urls: list[str], destination: Path, timeout: float) -> None:
+    last_error: Exception | None = None
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for url in urls:
+            try:
+                async with client.stream("GET", url) as response:
+                    if response.status_code == 404:
+                        last_error = httpx.HTTPStatusError(
+                            "404", request=response.request, response=response
+                        )
+                        continue
+                    response.raise_for_status()
+                    with destination.open("wb") as out:
+                        async for chunk in response.aiter_bytes(chunk_size=1024 * 1024):
+                            out.write(chunk)
+                logger.info("Local Bot API HTTP download ok: %s", url.split("/file/bot", 1)[0])
+                return
+            except httpx.HTTPError as exc:
+                last_error = exc
+                logger.warning("Local Bot API HTTP failed %s: %s", url[:80], exc)
+    if last_error:
+        raise last_error
+    raise RuntimeError("no download URLs attempted")
+
+
 async def download_telegram_file(bot: Bot, file_id: str, destination: Path) -> None:
     """
-    С Local Bot API getFile.file_path — абсолютный путь на volume telegram-bot-api.
-    Копируем с диска (общий mount), иначе aiogram даёт 404 на /file/bot...//var/...
+    Local Bot API: getFile.file_path — путь на сервере API.
+    Копирование с volume часто даёт Permission denied (uid 101 vs app).
+    Скачиваем по HTTP с корректным URL.
     """
     settings = get_settings()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -26,9 +71,24 @@ async def download_telegram_file(bot: Bot, file_id: str, destination: Path) -> N
     if settings.telegram_api_base_url and raw_path:
         resolved = _resolve_local_api_path(raw_path)
         if resolved is not None:
-            logger.info("Local Bot API file copy %s -> %s", resolved, destination)
-            shutil.copy2(resolved, destination)
-            return
+            try:
+                logger.info("Local Bot API file copy %s -> %s", resolved, destination)
+                shutil.copy2(resolved, destination)
+                return
+            except OSError as exc:
+                logger.warning("local copy failed (%s), using HTTP", exc)
+
+        urls = _local_api_download_urls(
+            settings.telegram_api_base_url,
+            bot.token,
+            raw_path,
+        )
+        await _download_via_local_http(
+            urls,
+            destination,
+            timeout=float(settings.telegram_http_timeout_seconds),
+        )
+        return
 
     await bot.download(file_id, destination=destination)
 

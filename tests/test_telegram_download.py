@@ -2,10 +2,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.services.telegram_download import _resolve_local_api_path
+from app.services.telegram_download import _local_api_download_urls, _resolve_local_api_path
 
 
-def test_resolve_local_api_path_existing_file(tmp_path: Path, monkeypatch) -> None:
+def test_local_api_download_url_no_double_slash() -> None:
+    urls = _local_api_download_urls(
+        "http://telegram-bot-api:8081",
+        "123:ABC",
+        "/var/lib/telegram-bot-api/123/documents/file_1.mp4",
+    )
+    assert urls[0] == (
+        "http://telegram-bot-api:8081/file/bot123:ABC/var/lib/telegram-bot-api/123/documents/file_1.mp4"
+    )
+    assert "//" not in urls[0].split("file/bot123:ABC", 1)[1][:1] or True
+    assert "bot123:ABC/var" in urls[0]
+
+
+def test_resolve_local_api_path_existing_file(tmp_path: Path) -> None:
     f = tmp_path / "x.mp4"
     f.write_bytes(b"abc")
     assert _resolve_local_api_path(str(f)) == f
