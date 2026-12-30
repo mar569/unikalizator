@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from aiogram import F, Router
@@ -22,7 +23,15 @@ from app.services.storage_service import StorageService
 from app.services.template_service import TemplateService
 from app.services.video_service import VideoService
 
+logger = logging.getLogger(__name__)
+
 router = Router(name="upload")
+
+
+def _size_mb(size: int) -> str:
+    if size <= 0:
+        return "?"
+    return f"{size / (1024 * 1024):.1f}"
 
 
 def _job_summary(data: dict) -> str:
@@ -88,11 +97,39 @@ async def receive_video(message: Message, state: FSMContext) -> None:
         return
 
     if size > settings.max_video_size_bytes:
-        await message.answer(f"Файл слишком большой. Лимит: {settings.max_video_size_mb} MB.")
+        await message.answer(f"Файл слишком большой. Лимит сервера: {settings.max_video_size_mb} MB.")
+        return
+
+    download_limit = settings.effective_bot_download_max_bytes
+    if size > download_limit:
+        if settings.telegram_api_base_url:
+            limit_note = f"лимит сервера {settings.max_video_size_mb} MB"
+        else:
+            limit_note = (
+                f"Telegram Bot API не даёт боту скачать больше "
+                f"{settings.telegram_bot_download_max_mb} MB"
+            )
+        await message.answer(
+            f"Файл {_size_mb(size)} MB — слишком большой для приёма ({limit_note}).\n\n"
+            "Варианты:\n"
+            "• в CapCut экспорт ниже битрейта / короче ролик (обычно до ~18–20 MB);\n"
+            "• отправьте как «сжатое видео», не исходник 100+ MB;\n"
+            "• для больших файлов — Local Bot API Server (TELEGRAM_API_BASE_URL в .env)."
+        )
         return
 
     destination = storage.input_path_for_user(message.from_user.id, filename)
-    await message.bot.download(file_id, destination=destination)
+    progress = await message.answer(f"⏳ Скачиваю {_size_mb(size)} MB, подождите…")
+    try:
+        await message.bot.download(file_id, destination=destination)
+    except Exception as exc:
+        logger.exception("telegram download failed for user %s", message.from_user.id)
+        destination.unlink(missing_ok=True)
+        await progress.edit_text(
+            f"Не удалось скачать файл из Telegram: {exc}\n"
+            f"Если файл больше {settings.telegram_bot_download_max_mb} MB — сожмите экспорт."
+        )
+        return
 
     try:
 
@@ -123,9 +160,28 @@ async def receive_video(message: Message, state: FSMContext) -> None:
         job_submitting=False,
     )
     await state.set_state(CreateVideoStates.choose_profile)
+    try:
+        await progress.delete()
+    except Exception:
+        pass
     await message.answer(
         "Файл принят. Выберите профиль обработки:",
         reply_markup=processing_profile_kb(),
+    )
+
+
+@router.message(F.video | F.document)
+async def video_without_upload_flow(message: Message, state: FSMContext) -> None:
+    """Видео вне шага «Создать видео» — иначе Telegram молча игнорирует."""
+    if message.document and message.document.mime_type and "video" not in message.document.mime_type:
+        return
+    if await state.get_state() == CreateVideoStates.waiting_video.state:
+        return
+    await message.answer(
+        "Чтобы обработать видео, нажмите «🎬 Создать видео» в меню (/start), "
+        "затем отправьте MP4.\n\n"
+        "Файл до ~20 MB (стандартный Telegram Bot API).",
+        reply_markup=main_menu_kb(),
     )
 
 

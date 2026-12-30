@@ -45,6 +45,8 @@ async def menu_help(callback: CallbackQuery) -> None:
         "3. Выберите профиль Soft / Medium / Strong (или свой шаблон).\n"
         "4. По умолчанию — 2 варианта; можно изменить (1–5) перед запуском.\n"
         "5. В «Истории» — повторная отправка готового файла без рендера.\n\n"
+        "⚠️ Бот скачивает из Telegram до ~20 MB (ограничение Bot API). "
+        "Тяжёлый экспорт из CapCut — сожмите или уменьшите битрейт.\n\n"
         "Не запускайте бота локально и на VPS с одним BOT_TOKEN одновременно."
     )
     await callback.message.edit_text(text, reply_markup=back_to_menu_kb())

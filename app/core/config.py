@@ -67,6 +67,13 @@ class Settings(BaseSettings):
         le=2000,
         alias="TELEGRAM_MAX_SEND_MB",
     )
+    telegram_bot_download_max_mb: int = Field(
+        default=20,
+        ge=1,
+        le=2000,
+        alias="TELEGRAM_BOT_DOWNLOAD_MAX_MB",
+        description="Лимит Bot API на скачивание без Local Bot API Server",
+    )
     telegram_api_base_url: str | None = Field(default=None, alias="TELEGRAM_API_BASE_URL")
     telegram_delivery_retries: int = Field(default=3, ge=1, le=10, alias="TELEGRAM_DELIVERY_RETRIES")
 
@@ -135,6 +142,17 @@ class Settings(BaseSettings):
     @property
     def telegram_max_send_bytes(self) -> int:
         return self.telegram_max_send_mb * 1024 * 1024
+
+    @property
+    def telegram_bot_download_max_bytes(self) -> int:
+        return self.telegram_bot_download_max_mb * 1024 * 1024
+
+    @property
+    def effective_bot_download_max_bytes(self) -> int:
+        """Сколько бот реально может скачать через Telegram."""
+        if self.telegram_api_base_url:
+            return self.max_video_size_bytes
+        return min(self.max_video_size_bytes, self.telegram_bot_download_max_bytes)
 
     @property
     def effective_celery_broker_url(self) -> str:
