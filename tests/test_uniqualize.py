@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.schemas.processing_profile import ProcessingProfile
 from app.video_engine.probe import VideoStreamInfo
 from app.video_engine.uniqualize import (
+    _video_filter_chain,
     derive_uniqualize_knobs,
     export_dimensions_for_source,
     knobs_to_template_config,
@@ -28,10 +29,23 @@ def test_export_dimensions_keeps_source_when_smaller_than_cap() -> None:
     assert (w, h) == (1080, 1920)
 
 
-def test_uniqualize_no_grain_or_rotate() -> None:
+def test_uniqualize_has_grain_and_rotation() -> None:
     knobs = derive_uniqualize_knobs(7, profile=ProcessingProfile.STRONG, variant_index=2)
-    assert knobs.grain_strength == 0
-    assert knobs.rotation == 0.0
+    assert knobs.grain_strength >= 1
+    assert knobs.rotation != 0.0
+
+
+def test_filter_chain_half_res_grain_rotate() -> None:
+    knobs = derive_uniqualize_knobs(1, profile=ProcessingProfile.MEDIUM, variant_index=1)
+    cfg = knobs_to_template_config(knobs, label="test")
+    cfg.export.width = 1080
+    cfg.export.height = 1920
+    info = VideoStreamInfo(width=1080, height=1920, fps=30, duration=10, codec="h264", has_audio=True)
+    chain = _video_filter_chain(cfg, info, knobs)
+    assert "scale=iw/2" in chain
+    assert "noise=alls=" in chain
+    if abs(knobs.rotation) >= 0.01:
+        assert "rotate=" in chain
 
 
 def test_uniqualize_fast_export_preset() -> None:

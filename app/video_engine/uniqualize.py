@@ -62,14 +62,13 @@ def derive_uniqualize_knobs(
         crop_x=round(rng.uniform(-0.045, 0.045) * spread, 4),
         crop_y=round(rng.uniform(-0.04, 0.04) * spread, 4),
         scale=round(1.0 + rng.uniform(0.01, 0.045) * spread, 4),
-        # rotate/noise на полном кадре — в разы замедляют libx264 на VPS (выглядит как «зависание»).
-        rotation=0.0,
+        rotation=round(rng.uniform(-0.8, 0.8) * spread, 3),
         hue=round(rng.uniform(-5.5, 5.5) * spread, 2),
         saturation=round(1.0 + rng.uniform(-0.04, 0.08) * spread, 4),
         brightness=round(min(0.06, rng.uniform(0.01, 0.045) * spread), 4),
         contrast=round(1.0 + rng.uniform(0.0, 0.06) * spread, 4),
         gamma=round(1.0 + rng.uniform(0.0, 0.03) * spread, 4),
-        grain_strength=0,
+        grain_strength=int(min(8, max(1, rng.randint(2, 5) * tier))),
         audio_volume=round(1.0 + rng.uniform(-0.04, 0.03) * spread, 4),
         audio_highpass_hz=35 if tier > 0.7 else 0,
         strip_metadata=True,
@@ -115,16 +114,28 @@ def _video_filter_chain(
     knobs: UniqualizeKnobs,
 ) -> str:
     export = config.export
+    rotation = config.video.rotation
+    # rotate/noise на полном кадре душат CPU; делаем на 50% и возвращаем в export.
+    video_geom = config.video.model_copy(update={"rotation": 0.0})
     filters: list[str] = [
-        build_scale_crop_filter(config.video, source_info, export.width, export.height).replace(
+        build_scale_crop_filter(video_geom, source_info, export.width, export.height).replace(
             "flags=lanczos", "flags=fast_bilinear"
         ),
     ]
     color = build_color_filter(config.color)
     if color:
         filters.append(color)
-    if knobs.grain_strength > 0:
-        filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
+
+    use_grain = knobs.grain_strength > 0
+    use_rotate = abs(rotation) >= 0.01
+    if use_grain or use_rotate:
+        filters.append("scale=iw/2:-2:flags=fast_bilinear")
+        if use_rotate:
+            filters.append(f"rotate={rotation}*PI/180:fillcolor=black@0")
+        if use_grain:
+            filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
+        filters.append(f"scale={export.width}:{export.height}:flags=fast_bilinear")
+
     if config.video.playback_speed != 1.0:
         filters.append(f"setpts=PTS/{config.video.playback_speed}")
     filters.append("format=yuv420p")
