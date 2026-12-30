@@ -34,8 +34,10 @@ docker compose -f docker-compose.prod.yml ps
 # должен быть telegram-bot-api + bot + worker
 ```
 
-Контейнер `bot` монтирует тот же volume `telegram_bot_api_data`, что и `telegram-bot-api`
-(только чтение), чтобы копировать большие файлы с диска без HTTP 404.
+Контейнер `bot` **не** монтирует `telegram_bot_api_data`: файлы на volume принадлежат
+процессу `telegram-bot-api` (другой Unix-пользователь). Бот скачивает их **только по HTTP**
+на `TELEGRAM_API_BASE_URL` (`app/services/telegram_download.py`). Так устроен Local Bot API
+Server по документации Telegram; прямое чтение с диска даёт `Permission denied`.
 
 ## Шаг 3 — использование
 

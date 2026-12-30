@@ -194,14 +194,21 @@ async def _finish_video_upload(
         logger.exception("video upload failed for user %s", message.from_user.id)
         destination.unlink(missing_ok=True)
         await state.update_data(upload_in_progress=False)
+        user_message = f"Не удалось принять файл: {exc}"
+        if "Local Bot API" in str(exc) or "TELEGRAM_API_BASE_URL" in str(exc):
+            user_message += (
+                "\n\nПроверьте на сервере: сервис telegram-bot-api запущен, "
+                "в .env задан TELEGRAM_API_BASE_URL=http://telegram-bot-api:8081, "
+                "бот пересобран (docker compose up -d --build bot)."
+            )
         try:
             await message.bot.edit_message_text(
                 chat_id=message.chat.id,
                 message_id=progress_message_id,
-                text=f"Не удалось принять файл: {exc}",
+                text=user_message,
             )
         except Exception:
-            await message.answer(f"Не удалось принять файл: {exc}")
+            await message.answer(user_message)
 
 
 @router.message(F.video | F.document)

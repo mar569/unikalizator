@@ -155,9 +155,14 @@ class Settings(BaseSettings):
     @property
     def effective_bot_download_max_bytes(self) -> int:
         """Сколько бот реально может скачать через Telegram."""
-        if self.telegram_api_base_url:
+        if self.uses_local_telegram_api:
             return self.max_video_size_bytes
         return min(self.max_video_size_bytes, self.telegram_bot_download_max_bytes)
+
+    @property
+    def uses_local_telegram_api(self) -> bool:
+        """Self-hosted Bot API Server (большие файлы, HTTP-с download)."""
+        return bool(self.telegram_api_base_url)
 
     @property
     def effective_celery_broker_url(self) -> str:
@@ -192,6 +197,7 @@ class Settings(BaseSettings):
             "storage_path": str(self.storage_path),
             "max_concurrent_renders": self.max_concurrent_renders,
             "telegram_max_send_mb": self.telegram_max_send_mb,
+            "uses_local_telegram_api": self.uses_local_telegram_api,
             "bot_polling_enabled": self.bot_polling_enabled,
         }
 
