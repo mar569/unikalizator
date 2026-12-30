@@ -8,7 +8,11 @@ from app.core.ffmpeg import FFmpegError, run_command
 from app.schemas.render_report import EncodeSummary, VariantRenderReport
 from app.schemas.template import ExportSettings, TemplateConfig
 from app.video_engine.analytics import file_sha256, probe_summary
-from app.video_engine.pipeline_builder import build_encode_args, build_pipeline
+from app.video_engine.pipeline_builder import (
+    build_encode_args,
+    build_pipeline,
+    resolve_output_fps,
+)
 from app.video_engine.probe import VideoStreamInfo, probe_video
 
 
@@ -43,14 +47,15 @@ def render_variant(
         font_dir=font_dir,
     )
 
-    encode_args = build_encode_args(export)
+    output_fps = resolve_output_fps(export, source_info)
+    encode_args = build_encode_args(export, output_fps=output_fps)
     encode_summary = EncodeSummary(
         video_codec=export.video_codec,
         audio_codec=export.audio_codec,
         crf=None if export.video_bitrate_kbps else export.crf,
         video_bitrate_kbps=export.video_bitrate_kbps,
         preset=export.preset,
-        fps=export.fps,
+        fps=output_fps,
         pixel_format=export.pixel_format,
     )
 

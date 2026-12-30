@@ -28,7 +28,7 @@ def build_scale_crop_filter(
     th -= th % 2
 
     filters: list[str] = [
-        f"scale={tw}:{th}:force_original_aspect_ratio=increase",
+        f"scale={tw}:{th}:force_original_aspect_ratio=increase:flags=lanczos",
     ]
 
     # Center crop with editorial offset (after scale, iw/ih are scaled dimensions)
@@ -45,6 +45,6 @@ def build_scale_crop_filter(
         zoom_w = max(2, int(tw / video.scale) - int(tw / video.scale) % 2)
         zoom_h = max(2, int(th / video.scale) - int(th / video.scale) % 2)
         filters.append(f"crop={zoom_w}:{zoom_h}:(iw-{zoom_w})/2:(ih-{zoom_h})/2")
-        filters.append(f"scale={tw}:{th}")
+        filters.append(f"scale={tw}:{th}:flags=lanczos")
 
     return ",".join(filters)

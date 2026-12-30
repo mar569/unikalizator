@@ -72,7 +72,14 @@ def build_pipeline(
     return built
 
 
-def build_encode_args(export: ExportSettings) -> list[str]:
+def resolve_output_fps(export: ExportSettings, source_info: VideoStreamInfo) -> int:
+    if export.match_source_fps and source_info.fps > 0:
+        return int(max(15, min(60, round(source_info.fps))))
+    return export.fps
+
+
+def build_encode_args(export: ExportSettings, *, output_fps: int | None = None) -> list[str]:
+    fps = output_fps if output_fps is not None else export.fps
     args = [
         "-c:v",
         export.video_codec,
@@ -81,7 +88,7 @@ def build_encode_args(export: ExportSettings) -> list[str]:
         "-pix_fmt",
         export.pixel_format,
         "-r",
-        str(export.fps),
+        str(fps),
     ]
     if export.video_bitrate_kbps:
         br = export.video_bitrate_kbps

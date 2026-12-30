@@ -33,9 +33,9 @@ class Settings(BaseSettings):
     )
     storage_path: Path = Field(default=Path("storage"), alias="STORAGE_PATH")
 
-    max_video_size_mb: int = Field(default=100, ge=1, alias="MAX_VIDEO_SIZE_MB")
+    max_video_size_mb: int = Field(default=500, ge=1, le=2000, alias="MAX_VIDEO_SIZE_MB")
     max_video_duration_seconds: int = Field(
-        default=600,
+        default=120,
         ge=1,
         alias="MAX_VIDEO_DURATION_SECONDS",
     )

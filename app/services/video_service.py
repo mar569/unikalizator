@@ -139,8 +139,10 @@ class VideoService:
             raise ValueError(f"file too large (max {settings.max_video_size_mb} MB)")
         info = probe_video(path)
         if info.duration > settings.max_video_duration_seconds:
+            max_min = settings.max_video_duration_seconds / 60
             raise ValueError(
-                f"video too long (max {settings.max_video_duration_seconds} seconds)"
+                f"видео слишком длинное (максимум {settings.max_video_duration_seconds} с, "
+                f"≈{max_min:g} мин)"
             )
         if info.width <= 0 or info.height <= 0:
             raise ValueError("invalid video dimensions")

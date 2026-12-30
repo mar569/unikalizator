@@ -13,6 +13,11 @@ def build_base_config(profile: ProcessingProfile, *, source_label: str = "") -> 
     cfg.video.intro_enabled = False
     cfg.video.outro_enabled = False
     cfg.color.preset = ColorPreset.NONE
+    cfg.export.width = 1080
+    cfg.export.height = 1920
+    cfg.export.match_source_fps = True
+    cfg.export.crf = 18
+    cfg.export.audio_bitrate_kbps = 256
 
     if profile == ProcessingProfile.SOFT:
         cfg.color.brightness = 0.02

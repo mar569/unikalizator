@@ -17,10 +17,14 @@ async def show_settings(callback: CallbackQuery) -> None:
         f"Среда: {settings.app_env}\n"
         f"Хранилище: {settings.storage_path}\n"
         f"Лимит размера: {settings.max_video_size_mb} MB\n"
-        f"Лимит длительности: {settings.max_video_duration_seconds} с\n"
+        f"Лимит длительности: {settings.max_video_duration_seconds} с "
+        f"({settings.max_video_duration_seconds // 60} мин)\n"
         f"Макс. вариантов: {settings.max_variants}\n"
         f"Параллельных рендеров: {settings.max_concurrent_renders}\n"
-        f"Экспорт по умолчанию: {settings.default_output_width}×{settings.default_output_height}"
+        f"Экспорт: {settings.default_output_width}×{settings.default_output_height}, "
+        f"CRF 18, FPS как в исходнике\n"
+        f"Отправка в Telegram: до {settings.telegram_max_send_mb} MB "
+        f"(загрузка в бота — до лимита сервера; Bot API ~20 MB без Local Bot API)"
     )
     await callback.message.edit_text(text, reply_markup=back_to_menu_kb())
     await callback.answer()

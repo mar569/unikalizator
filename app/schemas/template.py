@@ -109,11 +109,15 @@ class ExportSettings(BaseModel):
     width: int = Field(default=1080, ge=320, le=3840)
     height: int = Field(default=1920, ge=320, le=3840)
     fps: int = Field(default=30, ge=15, le=60)
+    match_source_fps: bool = Field(
+        default=True,
+        description="Сохранять частоту кадров исходника (в пределах 15–60), иначе — fps",
+    )
     video_codec: str = "libx264"
     audio_codec: str = "aac"
-    crf: int = Field(default=20, ge=15, le=35)
+    crf: int = Field(default=18, ge=15, le=35)
     video_bitrate_kbps: int | None = Field(default=None, ge=500, le=50000)
-    audio_bitrate_kbps: int = Field(default=192, ge=64, le=320)
+    audio_bitrate_kbps: int = Field(default=256, ge=64, le=320)
     preset: str = Field(default="medium")
     pixel_format: str = "yuv420p"
     faststart: bool = True
