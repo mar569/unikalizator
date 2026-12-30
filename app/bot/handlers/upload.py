@@ -52,7 +52,7 @@ def _job_summary(data: dict) -> str:
         "Сводка:\n"
         f"• Файл: {data.get('source_filename')}\n"
         f"{mode_line}\n"
-        f"• Вариантов: {count} (по умолчанию — 2)"
+        f"• Вариантов: {count} (по умолчанию — 1)"
     )
 
 

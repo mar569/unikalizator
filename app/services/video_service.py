@@ -29,13 +29,11 @@ class VideoService:
         if not job:
             raise ValueError(f"job {job_id} not found")
 
-        if job.status in {
-            JobStatusEnum.COMPLETED,
-            JobStatusEnum.PROCESSING,
-            JobStatusEnum.CANCELLED,
-        }:
+        if job.status in {JobStatusEnum.COMPLETED, JobStatusEnum.CANCELLED}:
             logger.info("job %s skip run, status=%s", job_id, job.status)
             return
+        if job.status == JobStatusEnum.PROCESSING:
+            logger.warning("job %s recovery re-run (was PROCESSING)", job_id)
 
         self._jobs.set_status(job, JobStatusEnum.PROCESSING, progress=0.0)
         self._jobs.add_log(job_id, "INFO", "Processing started")
@@ -64,6 +62,7 @@ class VideoService:
                 profile,
                 job.variants_count,
                 source_label=job.source_filename,
+                job_id=job_id,
             )
             template_name = profile.value
         else:
@@ -90,6 +89,7 @@ class VideoService:
                 variants=variants,
                 progress_callback=on_progress,
                 template_name=template_name,
+                processing_profile=profile,
             )
         except Exception as exc:
             logger.exception("job %s pipeline failed", job_id)

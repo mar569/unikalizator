@@ -19,6 +19,15 @@ def build_base_config(profile: ProcessingProfile, *, source_label: str = "") -> 
     cfg.export.crf = 18
     cfg.export.audio_bitrate_kbps = 256
 
+    if profile == ProcessingProfile.UNIQUALIZE:
+        cfg.color.brightness = 0.03
+        cfg.color.contrast = 1.05
+        cfg.color.saturation = 1.05
+        cfg.export.preset = "veryfast"
+        cfg.export.crf = 23
+        cfg.export.audio_bitrate_kbps = 160
+        return cfg
+
     if profile == ProcessingProfile.SOFT:
         cfg.color.brightness = 0.02
         cfg.color.contrast = 1.03

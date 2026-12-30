@@ -25,6 +25,7 @@ def back_to_menu_kb() -> InlineKeyboardMarkup:
 def processing_profile_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="⚡ Уникализация Pro", callback_data="profile:uniqualize")],
             [InlineKeyboardButton(text="🌤 Soft", callback_data="profile:soft")],
             [InlineKeyboardButton(text="⚖️ Medium", callback_data="profile:medium")],
             [InlineKeyboardButton(text="🔥 Strong", callback_data="profile:strong")],
@@ -37,8 +38,8 @@ def processing_profile_kb() -> InlineKeyboardMarkup:
 def variants_kb() -> InlineKeyboardMarkup:
     rows = [
         [
-            InlineKeyboardButton(text="1", callback_data="variants:1"),
-            InlineKeyboardButton(text="2 ✓ по умолч.", callback_data="variants:2"),
+            InlineKeyboardButton(text="1 ✓ по умолч.", callback_data="variants:1"),
+            InlineKeyboardButton(text="2", callback_data="variants:2"),
             InlineKeyboardButton(text="3", callback_data="variants:3"),
         ],
         [

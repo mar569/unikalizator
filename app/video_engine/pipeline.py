@@ -6,8 +6,14 @@ import time
 from pathlib import Path
 
 from app.schemas.processing import JobManifest, VariantManifestEntry
+from app.schemas.processing_profile import ProcessingProfile
 from app.schemas.render_report import ProcessingReport, VariantRenderReport
 from app.video_engine.exporter import render_variant
+from app.video_engine.uniqualize import (
+    derive_uniqualize_knobs,
+    render_uniqualize_variant,
+    uses_fast_uniqualize_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +28,7 @@ class VideoPipeline:
         variants: list[VariantManifestEntry],
         progress_callback=None,
         template_name: str | None = None,
+        processing_profile: ProcessingProfile | None = None,
     ) -> tuple[JobManifest, ProcessingReport]:
         output_dir.mkdir(parents=True, exist_ok=True)
         manifest = JobManifest(
@@ -48,13 +55,29 @@ class VideoPipeline:
                 out_path.name,
             )
             try:
-                _, variant_report = render_variant(
-                    source_path,
-                    out_path,
-                    entry.config,
-                    variant_number=entry.variant_number,
-                    label=entry.label,
-                )
+                if processing_profile and uses_fast_uniqualize_path(processing_profile):
+                    seed = job_id * 10_000 + entry.variant_number
+                    knobs = derive_uniqualize_knobs(
+                        seed,
+                        profile=processing_profile,
+                        variant_index=entry.variant_number,
+                    )
+                    _, variant_report = render_uniqualize_variant(
+                        source_path,
+                        out_path,
+                        entry.config,
+                        knobs,
+                        variant_number=entry.variant_number,
+                        label=entry.label,
+                    )
+                else:
+                    _, variant_report = render_variant(
+                        source_path,
+                        out_path,
+                        entry.config,
+                        variant_number=entry.variant_number,
+                        label=entry.label,
+                    )
                 entry.output_path = str(out_path)
                 entry.status = "ready"
                 entry.analytics = variant_report

@@ -1,0 +1,247 @@
+from __future__ import annotations
+
+import random
+import time
+from pathlib import Path
+
+from app.core.config import get_settings
+from app.core.ffmpeg import FFmpegError, run_command
+from app.schemas.processing_profile import ProcessingProfile
+from app.schemas.render_report import EncodeSummary, VariantRenderReport
+from app.schemas.template import ColorPreset, TemplateConfig, default_template_config
+from app.schemas.uniqualize import UniqualizeKnobs
+from app.video_engine.analytics import file_sha256, probe_summary
+from app.video_engine.crop import build_scale_crop_filter
+from app.video_engine.exporter import _validate_output
+from app.video_engine.filters import build_color_filter
+from app.video_engine.probe import VideoStreamInfo, probe_video
+
+
+def derive_uniqualize_knobs(
+    seed: int,
+    *,
+    profile: ProcessingProfile,
+    variant_index: int,
+) -> UniqualizeKnobs:
+    rng = random.Random(seed)
+    tier = 1.0
+    if profile == ProcessingProfile.SOFT:
+        tier = 0.55
+    elif profile == ProcessingProfile.MEDIUM:
+        tier = 0.85
+    elif profile == ProcessingProfile.UNIQUALIZE:
+        tier = 1.0
+    elif profile == ProcessingProfile.STRONG:
+        tier = 1.15
+
+    vj = 1.0 + (variant_index - 1) * 0.12
+    spread = tier * vj
+
+    return UniqualizeKnobs(
+        seed=seed,
+        playback_speed=round(1.0 + rng.uniform(-0.008, 0.008) * spread, 4),
+        crop_x=round(rng.uniform(-0.045, 0.045) * spread, 4),
+        crop_y=round(rng.uniform(-0.04, 0.04) * spread, 4),
+        scale=round(1.0 + rng.uniform(0.01, 0.045) * spread, 4),
+        rotation=round(rng.uniform(-0.8, 0.8) * spread, 3),
+        hue=round(rng.uniform(-5.5, 5.5) * spread, 2),
+        saturation=round(1.0 + rng.uniform(-0.04, 0.08) * spread, 4),
+        brightness=round(rng.uniform(0.01, 0.045) * spread, 4),
+        contrast=round(1.0 + rng.uniform(0.0, 0.06) * spread, 4),
+        gamma=round(1.0 + rng.uniform(0.0, 0.03) * spread, 4),
+        grain_strength=int(min(8, max(1, rng.randint(2, 5) * tier))),
+        audio_volume=round(1.0 + rng.uniform(-0.04, 0.03) * spread, 4),
+        audio_highpass_hz=35 if tier > 0.7 else 0,
+        strip_metadata=True,
+    )
+
+
+def knobs_to_template_config(knobs: UniqualizeKnobs, *, label: str) -> TemplateConfig:
+    settings = get_settings()
+    cfg = default_template_config(name=label)
+    cfg.text.title.enabled = False
+    cfg.text.subtitle.enabled = False
+    cfg.video.intro_enabled = False
+    cfg.video.outro_enabled = False
+    cfg.graphics.frame_enabled = False
+    cfg.video.crop_x = knobs.crop_x
+    cfg.video.crop_y = knobs.crop_y
+    cfg.video.scale = knobs.scale
+    cfg.video.rotation = knobs.rotation
+    cfg.video.playback_speed = knobs.playback_speed
+    cfg.color.brightness = knobs.brightness
+    cfg.color.contrast = knobs.contrast
+    cfg.color.saturation = knobs.saturation
+    cfg.color.gamma = knobs.gamma
+    cfg.color.hue = knobs.hue
+    cfg.color.sharpness = 0.2
+    cfg.color.preset = ColorPreset.NONE
+    cfg.audio.original_volume = knobs.audio_volume
+    cfg.audio.fade_in_seconds = 0.08
+    cfg.audio.fade_out_seconds = 0.12
+    cfg.export.width = settings.default_output_width
+    cfg.export.height = settings.default_output_height
+    cfg.export.match_source_fps = True
+    cfg.export.crf = settings.uniqualize_crf
+    cfg.export.preset = settings.uniqualize_ffmpeg_preset
+    cfg.export.audio_bitrate_kbps = settings.uniqualize_audio_bitrate_kbps
+    cfg.export.faststart = True
+    return cfg
+
+
+def _video_filter_chain(
+    config: TemplateConfig,
+    source_info: VideoStreamInfo,
+    knobs: UniqualizeKnobs,
+) -> str:
+    export = config.export
+    filters: list[str] = [
+        build_scale_crop_filter(config.video, source_info, export.width, export.height).replace(
+            "flags=lanczos", "flags=fast_bilinear"
+        ),
+    ]
+    color = build_color_filter(config.color)
+    if color:
+        filters.append(color)
+    if knobs.grain_strength > 0:
+        filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
+    if config.video.playback_speed != 1.0:
+        filters.append(f"setpts=PTS/{config.video.playback_speed}")
+    filters.append("format=yuv420p")
+    return ",".join(filters)
+
+
+def _audio_filter_chain(config: TemplateConfig, knobs: UniqualizeKnobs) -> str | None:
+    parts: list[str] = []
+    if knobs.audio_highpass_hz > 0:
+        parts.append(f"highpass=f={knobs.audio_highpass_hz}")
+    if config.audio.original_volume != 1.0:
+        parts.append(f"volume={config.audio.original_volume}")
+    speed = config.video.playback_speed
+    if speed != 1.0:
+        tempo = min(2.0, max(0.5, speed))
+        parts.append(f"atempo={tempo}")
+    if config.audio.fade_in_seconds > 0:
+        parts.append(f"afade=t=in:st=0:d={config.audio.fade_in_seconds}")
+    if not parts:
+        return None
+    return ",".join(parts)
+
+
+def render_uniqualize_variant(
+    source: Path,
+    output: Path,
+    config: TemplateConfig,
+    knobs: UniqualizeKnobs,
+    *,
+    variant_number: int = 1,
+    label: str = "",
+    timeout_seconds: int | None = None,
+) -> tuple[VideoStreamInfo, VariantRenderReport]:
+    """Быстрый однопроходный рендер без overlay/drawtext — цель: минуты, не десятки минут."""
+    settings = get_settings()
+    if timeout_seconds is None:
+        timeout_seconds = settings.ffmpeg_render_timeout_seconds
+
+    t0 = time.perf_counter()
+    source_info = probe_video(source)
+    source_summary = probe_summary(source)
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    export = config.export
+    vf = _video_filter_chain(config, source_info, knobs)
+    af = _audio_filter_chain(config, knobs)
+    fps = int(max(15, min(60, round(source_info.fps or export.fps))))
+
+    args: list[str] = [
+        settings.ffmpeg_bin,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-threads",
+        "0",
+        "-i",
+        str(source),
+        "-vf",
+        vf,
+    ]
+    if source_info.has_audio and af:
+        args.extend(["-af", af])
+        args.extend(["-map", "0:v:0", "-map", "0:a:0"])
+    elif source_info.has_audio:
+        args.extend(["-map", "0:v:0", "-map", "0:a:0"])
+    else:
+        args.extend(["-map", "0:v:0", "-an"])
+
+    args.extend(
+        [
+            "-c:v",
+            export.video_codec,
+            "-preset",
+            export.preset,
+            "-crf",
+            str(export.crf),
+            "-pix_fmt",
+            export.pixel_format,
+            "-r",
+            str(fps),
+        ]
+    )
+    if source_info.has_audio and "-an" not in args:
+        args.extend(["-c:a", export.audio_codec, "-b:a", f"{export.audio_bitrate_kbps}k"])
+    if export.faststart:
+        args.extend(["-movflags", "+faststart"])
+    if knobs.strip_metadata:
+        args.extend(["-map_metadata", "-1", "-fflags", "+bitexact"])
+    args.append(str(output))
+
+    result = run_command(args, timeout_seconds=timeout_seconds)
+    if result.returncode != 0:
+        raise FFmpegError(
+            f"uniqualize ffmpeg failed: {result.stderr[-2000:]}",
+            result=result,
+        )
+    if not output.is_file() or output.stat().st_size == 0:
+        raise FFmpegError("uniqualize output empty")
+
+    out_info = probe_video(output)
+    _validate_output(out_info, export, config)
+    elapsed = time.perf_counter() - t0
+
+    encode = EncodeSummary(
+        video_codec=export.video_codec,
+        audio_codec=export.audio_codec,
+        crf=export.crf,
+        video_bitrate_kbps=None,
+        preset=export.preset,
+        fps=fps,
+        pixel_format=export.pixel_format,
+    )
+    report = VariantRenderReport(
+        variant_number=variant_number,
+        label=label,
+        status="ready",
+        output_path=str(output),
+        source=source_summary,
+        output=probe_summary(output),
+        video_filters=[vf],
+        audio_filters=af,
+        encode=encode,
+        render_time_seconds=round(elapsed, 3),
+        file_size_bytes=output.stat().st_size,
+        sha256=file_sha256(output),
+        ffmpeg_command_summary=f"uniqualize preset={export.preset} crf={export.crf}",
+    )
+    return out_info, report
+
+
+def uses_fast_uniqualize_path(profile: ProcessingProfile | None) -> bool:
+    if profile is None:
+        return False
+    return profile in {
+        ProcessingProfile.UNIQUALIZE,
+        ProcessingProfile.SOFT,
+        ProcessingProfile.MEDIUM,
+        ProcessingProfile.STRONG,
+    }

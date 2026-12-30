@@ -45,7 +45,19 @@ class Settings(BaseSettings):
     default_output_fps: int = Field(default=30, ge=1, alias="DEFAULT_OUTPUT_FPS")
 
     max_variants: int = Field(default=5, ge=1, le=5, alias="MAX_VARIANTS")
-    default_variants_count: int = Field(default=2, ge=1, le=5, alias="DEFAULT_VARIANTS_COUNT")
+    default_variants_count: int = Field(default=1, ge=1, le=5, alias="DEFAULT_VARIANTS_COUNT")
+    uniqualize_ffmpeg_preset: str = Field(
+        default="veryfast",
+        alias="UNIQUALIZE_FFMPEG_PRESET",
+        description="x264 preset для быстрой уникализации",
+    )
+    uniqualize_crf: int = Field(default=23, ge=18, le=30, alias="UNIQUALIZE_CRF")
+    uniqualize_audio_bitrate_kbps: int = Field(
+        default=160,
+        ge=96,
+        le=320,
+        alias="UNIQUALIZE_AUDIO_BITRATE_KBPS",
+    )
     max_concurrent_renders: int = Field(default=1, ge=1, alias="MAX_CONCURRENT_RENDERS")
 
     ffmpeg_bin: str = Field(default="ffmpeg", alias="FFMPEG_BIN")

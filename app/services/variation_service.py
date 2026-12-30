@@ -6,7 +6,6 @@ from copy import deepcopy
 from app.schemas.processing import VariantManifestEntry
 from app.schemas.processing_profile import ProcessingProfile
 from app.schemas.template import ColorPreset, TemplateConfig, TextPosition
-from app.services.processing_profile_service import build_base_config
 
 _EDITORIAL_LABELS = (
     "Основная композиция",
@@ -68,9 +67,31 @@ def build_variants_for_profile(
     count: int,
     *,
     source_label: str = "",
+    job_id: int = 0,
 ) -> list[VariantManifestEntry]:
-    base = build_base_config(profile, source_label=source_label)
-    return build_variant_configs(base, count, profile=profile)
+    """Варианты с детерминированной уникализацией (seed = job_id + номер варианта)."""
+    from app.video_engine.uniqualize import derive_uniqualize_knobs, knobs_to_template_config
+
+    base_name = source_label or profile.value
+    entries: list[VariantManifestEntry] = []
+    for index in range(count):
+        number = index + 1
+        seed = job_id * 10_000 + number if job_id else number * 9973
+        knobs = derive_uniqualize_knobs(
+            seed,
+            profile=profile,
+            variant_index=number,
+        )
+        label = f"Уникальный {number}" if profile == ProcessingProfile.UNIQUALIZE else f"Вариант {number}"
+        cfg = knobs_to_template_config(knobs, label=f"{base_name} — {label}")
+        entries.append(
+            VariantManifestEntry(
+                variant_number=number,
+                label=label,
+                config=cfg,
+            )
+        )
+    return entries
 
 
 def _config_signature(cfg: TemplateConfig) -> str:

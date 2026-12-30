@@ -18,7 +18,7 @@ def test_profiles_have_distinct_base_configs() -> None:
         p: _signature(build_base_config(p))
         for p in ProcessingProfile
     }
-    assert len(set(sigs.values())) == 3
+    assert len(set(sigs.values())) == len(ProcessingProfile)
 
 
 def test_profile_variants_match_requested_count() -> None:
