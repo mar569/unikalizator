@@ -25,7 +25,12 @@ def test_uniqualize_tier_stronger_than_soft() -> None:
 
 def test_export_dimensions_keeps_source_when_smaller_than_cap() -> None:
     info = VideoStreamInfo(width=1080, height=1920, fps=30, duration=10, codec="h264", has_audio=True)
-    w, h = export_dimensions_for_source(info, max_width=1080, max_height=1920)
+    w, h = export_dimensions_for_source(
+        info,
+        max_width=1080,
+        max_height=1920,
+        match_source_resolution=False,
+    )
     assert (w, h) == (1080, 1920)
 
 
@@ -39,7 +44,12 @@ def test_export_dimensions_uses_display_size_when_rotated_metadata() -> None:
         has_audio=True,
         rotation_degrees=90,
     )
-    w, h = export_dimensions_for_source(info, max_width=1080, max_height=1920)
+    w, h = export_dimensions_for_source(
+        info,
+        max_width=1080,
+        max_height=1920,
+        match_source_resolution=False,
+    )
     assert (w, h) == (1080, 1920)
 
 

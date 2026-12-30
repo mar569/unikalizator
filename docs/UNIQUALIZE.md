@@ -26,7 +26,7 @@
 
 Скорость на VPS: `veryfast` + `balanced`, `DEFAULT_VARIANTS_COUNT=1`.
 
-**Кадр Reels не трогаем:** нет zoom-crop под шаблон — только вписывание `decrease` + `pad` в размер исходника (9:16 как выгрузил CapCut). Поворот из метаданных — `transpose`, без «кривого» растягивания на телефоне.
+**Геометрия (мобильный Telegram / iOS):** модуль `aspect_geometry` — export с тем же DAR, что display-размер исходника; фильтр только `scale=…:force_original_aspect_ratio=decrease` + `pad`, без crop/zoom; `setsar=1`; `rotate=0` в метаданных; после encode — ffprobe-проверка width/height/SAR/AR. CapCut 1440×2560: `UNIQUALIZE_MATCH_SOURCE_RESOLUTION=1`, `UNIQUALIZE_MAX_OUTPUT_WIDTH=1440`, `UNIQUALIZE_MAX_OUTPUT_HEIGHT=2560`.
 
 **Зерно** — на 50% разрешения, затем обратно в тот же размер кадра (без поворота картинки для уникализации).
 

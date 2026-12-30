@@ -14,9 +14,12 @@ from app.schemas.render_report import EncodeSummary, VariantRenderReport
 from app.schemas.template import ColorPreset, TemplateConfig, default_template_config
 from app.schemas.uniqualize import UniqualizeKnobs
 from app.video_engine.analytics import file_sha256, probe_summary
-from app.video_engine.exporter import _validate_output
+from app.video_engine.aspect_geometry import (
+    export_size_preserving_aspect,
+    validate_uniqualize_geometry,
+)
 from app.video_engine.filters import build_color_filter
-from app.video_engine.probe import VideoStreamInfo, display_dimensions, probe_video
+from app.video_engine.probe import VideoStreamInfo, probe_video
 
 logger = logging.getLogger(__name__)
 
@@ -26,21 +29,15 @@ def export_dimensions_for_source(
     *,
     max_width: int,
     max_height: int,
+    match_source_resolution: bool = True,
 ) -> tuple[int, int]:
-    """Размер export = как на экране (после rotate), без апскейла."""
-    disp_w, disp_h = display_dimensions(
-        source.width,
-        source.height,
-        source.rotation_degrees,
+    """Совместимость для тестов; логика в aspect_geometry."""
+    return export_size_preserving_aspect(
+        source,
+        max_width=max_width,
+        max_height=max_height,
+        match_source_resolution=match_source_resolution,
     )
-    w = max(2, int(disp_w) - int(disp_w) % 2)
-    h = max(2, int(disp_h) - int(disp_h) % 2)
-    if w <= max_width and h <= max_height:
-        return w, h
-    scale = min(max_width / w, max_height / h)
-    w = max(2, int(w * scale) - int(w * scale) % 2)
-    h = max(2, int(h * scale) - int(h * scale) % 2)
-    return w, h
 
 
 def metadata_rotation_filters(rotation_degrees: int) -> list[str]:
@@ -59,10 +56,10 @@ def metadata_rotation_filters(rotation_degrees: int) -> list[str]:
 
 
 def _fit_frame_without_crop(out_w: int, out_h: int, scale_flags: str) -> str:
-    """Вписать кадр в export без zoom-crop (как в исходном Reels)."""
+    """Пропорциональный scale + pad; запрещено независимое растягивание ширины/высоты."""
     return (
         f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags={scale_flags},"
-        f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2"
+        f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
     )
 
 
@@ -203,6 +200,7 @@ def render_uniqualize_variant(
     label: str = "",
     timeout_seconds: int | None = None,
     encode_progress: Callable[[float], None] | None = None,
+    max_duration_seconds: float | None = None,
 ) -> tuple[VideoStreamInfo, VariantRenderReport]:
     """Быстрый однопроходный рендер без overlay/drawtext — цель: минуты, не десятки минут."""
     settings = get_settings()
@@ -214,10 +212,11 @@ def render_uniqualize_variant(
     source_summary = probe_summary(source)
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    out_w, out_h = export_dimensions_for_source(
+    out_w, out_h = export_size_preserving_aspect(
         source_info,
-        max_width=settings.default_output_width,
-        max_height=settings.default_output_height,
+        max_width=settings.uniqualize_max_output_width,
+        max_height=settings.uniqualize_max_output_height,
+        match_source_resolution=settings.uniqualize_match_source_resolution,
     )
     config.export.width = out_w
     config.export.height = out_h
@@ -236,11 +235,16 @@ def render_uniqualize_variant(
         "-threads",
         "0",
         "-noautorotate",
+    ]
+    if max_duration_seconds is not None and max_duration_seconds > 0:
+        args.extend(["-t", str(max_duration_seconds)])
+    args.extend(
+        [
         "-i",
         str(source),
-        "-vf",
-        vf,
-    ]
+        ]
+    )
+    args.extend(["-vf", vf])
     if source_info.has_audio and af:
         args.extend(["-af", af])
         args.extend(["-map", "0:v:0", "-map", "0:a:0"])
@@ -271,6 +275,7 @@ def render_uniqualize_variant(
         args.extend(["-movflags", "+faststart"])
     if knobs.strip_metadata:
         args.extend(["-map_metadata", "-1", "-fflags", "+bitexact"])
+        args.extend(["-metadata:s:v:0", "rotate=0"])
     args.append(str(output))
 
     duration = max(0.1, source_info.duration or 0.1)
@@ -278,8 +283,8 @@ def render_uniqualize_variant(
         "uniqualize ffmpeg start variant=%s duration=%.1fs %dx%d -> %dx%d",
         variant_number,
         duration,
-        source_info.width,
-        source_info.height,
+        source_info.display_width,
+        source_info.display_height,
         out_w,
         out_h,
     )
@@ -299,7 +304,13 @@ def render_uniqualize_variant(
         raise FFmpegError("uniqualize output empty")
 
     out_info = probe_video(output)
-    _validate_output(out_info, export, config)
+    validate_uniqualize_geometry(
+        source_info,
+        out_info,
+        output,
+        expected_width=out_w,
+        expected_height=out_h,
+    )
     elapsed = time.perf_counter() - t0
 
     encode = EncodeSummary(

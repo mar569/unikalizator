@@ -56,6 +56,23 @@ class Settings(BaseSettings):
         alias="UNIQUALIZE_FFMPEG_PRESET",
         description="x264 preset для быстрой уникализации",
     )
+    uniqualize_match_source_resolution: bool = Field(
+        default=True,
+        alias="UNIQUALIZE_MATCH_SOURCE_RESOLUTION",
+        description="Не уменьшать ниже исходного display-разрешения, если влезает в max",
+    )
+    uniqualize_max_output_width: int = Field(
+        default=1440,
+        ge=320,
+        le=3840,
+        alias="UNIQUALIZE_MAX_OUTPUT_WIDTH",
+    )
+    uniqualize_max_output_height: int = Field(
+        default=2560,
+        ge=320,
+        le=3840,
+        alias="UNIQUALIZE_MAX_OUTPUT_HEIGHT",
+    )
     uniqualize_crf: int = Field(default=22, ge=18, le=30, alias="UNIQUALIZE_CRF")
     uniqualize_audio_bitrate_kbps: int = Field(
         default=160,
