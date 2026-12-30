@@ -8,7 +8,8 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.core.ffmpeg import FFmpegError, run_command
-from app.schemas.processing_profile import PROFILE_CRF_DELTA, ProcessingProfile
+from app.schemas.processing_profile import ProcessingProfile
+from app.video_engine.encode_quality import resolve_uniqualize_encode, scale_filter_flags
 from app.schemas.render_report import EncodeSummary, VariantRenderReport
 from app.schemas.template import AspectRatio, ColorPreset, TemplateConfig, default_template_config
 from app.schemas.uniqualize import UniqualizeKnobs
@@ -107,19 +108,19 @@ def knobs_to_template_config(
     cfg.color.saturation = knobs.saturation
     cfg.color.gamma = knobs.gamma
     cfg.color.hue = knobs.hue
-    cfg.color.sharpness = 0.05 if profile == ProcessingProfile.SOFT else 0.1
+    cfg.color.sharpness = 0.0 if profile == ProcessingProfile.SOFT else 0.05
     cfg.color.preset = ColorPreset.NONE
-    base_crf = settings.uniqualize_crf
-    delta = PROFILE_CRF_DELTA.get(profile, 0)
-    cfg.export.crf = int(max(18, min(28, base_crf + delta)))
+    crf, preset, x264_params, audio_kbps = resolve_uniqualize_encode(settings, profile)
+    cfg.export.crf = crf
+    cfg.export.preset = preset
+    cfg.export.x264_params = x264_params
+    cfg.export.audio_bitrate_kbps = audio_kbps
     cfg.audio.original_volume = knobs.audio_volume
     cfg.audio.fade_in_seconds = 0.08
     cfg.audio.fade_out_seconds = 0.12
     cfg.export.width = settings.default_output_width
     cfg.export.height = settings.default_output_height
     cfg.export.match_source_fps = True
-    cfg.export.preset = settings.uniqualize_ffmpeg_preset
-    cfg.export.audio_bitrate_kbps = settings.uniqualize_audio_bitrate_kbps
     cfg.export.faststart = True
     return cfg
 
@@ -131,11 +132,12 @@ def _video_filter_chain(
 ) -> str:
     export = config.export
     rotation = config.video.rotation
+    scale_flags = scale_filter_flags(get_settings())
     # rotate/noise на полном кадре душат CPU; делаем на 50% и возвращаем в export.
     video_geom = config.video.model_copy(update={"rotation": 0.0})
     filters: list[str] = [
         build_scale_crop_filter(video_geom, source_info, export.width, export.height).replace(
-            "flags=lanczos", "flags=fast_bilinear"
+            "flags=lanczos", f"flags={scale_flags}"
         ),
     ]
     color = build_color_filter(config.color)
@@ -251,6 +253,8 @@ def render_uniqualize_variant(
             str(fps),
         ]
     )
+    if export.x264_params:
+        args.extend(["-x264-params", export.x264_params])
     if source_info.has_audio and "-an" not in args:
         args.extend(["-c:a", export.audio_codec, "-b:a", f"{export.audio_bitrate_kbps}k"])
     if export.faststart:

@@ -21,8 +21,10 @@ async def show_settings(callback: CallbackQuery) -> None:
         f"({settings.max_video_duration_seconds // 60} мин)\n"
         f"Макс. вариантов: {settings.max_variants}\n"
         f"Параллельных рендеров: {settings.max_concurrent_renders}\n"
-        f"Экспорт: {settings.default_output_width}×{settings.default_output_height}, "
-        f"CRF 18, FPS как в исходнике\n"
+        f"Уникализация: CRF {settings.uniqualize_crf}, preset {settings.uniqualize_ffmpeg_preset}, "
+        f"режим {settings.uniqualize_quality_mode}\n"
+        f"Экспорт до {settings.default_output_width}×{settings.default_output_height}, "
+        f"FPS как в исходнике\n"
         f"Отправка в Telegram: до {settings.telegram_max_send_mb} MB "
         f"(загрузка в бота — до лимита сервера; Bot API ~20 MB без Local Bot API)"
     )

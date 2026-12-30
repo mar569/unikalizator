@@ -119,6 +119,10 @@ class ExportSettings(BaseModel):
     video_bitrate_kbps: int | None = Field(default=None, ge=500, le=50000)
     audio_bitrate_kbps: int = Field(default=256, ge=64, le=320)
     preset: str = Field(default="medium")
+    x264_params: str | None = Field(
+        default=None,
+        description="Доп. параметры libx264 (-x264-params), только уникализация",
+    )
     pixel_format: str = "yuv420p"
     faststart: bool = True
     format: str = "mp4"

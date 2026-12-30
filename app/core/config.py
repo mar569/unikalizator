@@ -46,12 +46,17 @@ class Settings(BaseSettings):
 
     max_variants: int = Field(default=5, ge=1, le=5, alias="MAX_VARIANTS")
     default_variants_count: int = Field(default=1, ge=1, le=5, alias="DEFAULT_VARIANTS_COUNT")
+    uniqualize_quality_mode: Literal["balanced", "high"] = Field(
+        default="balanced",
+        alias="UNIQUALIZE_QUALITY_MODE",
+        description="high — ниже CRF, медленнее preset, лучше детализация (дольше на VPS)",
+    )
     uniqualize_ffmpeg_preset: str = Field(
         default="veryfast",
         alias="UNIQUALIZE_FFMPEG_PRESET",
         description="x264 preset для быстрой уникализации",
     )
-    uniqualize_crf: int = Field(default=23, ge=18, le=30, alias="UNIQUALIZE_CRF")
+    uniqualize_crf: int = Field(default=22, ge=18, le=30, alias="UNIQUALIZE_CRF")
     uniqualize_audio_bitrate_kbps: int = Field(
         default=160,
         ge=96,
