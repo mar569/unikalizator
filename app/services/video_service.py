@@ -39,6 +39,13 @@ class VideoService:
 
         self._jobs.set_status(job, JobStatusEnum.PROCESSING, progress=0.0)
         self._jobs.add_log(job_id, "INFO", "Processing started")
+        self._session.commit()
+        logger.info(
+            "job %s PROCESSING source=%s variants=%s",
+            job_id,
+            job.source_file,
+            job.variants_count,
+        )
 
         profile: ProcessingProfile | None = None
         template_name: str | None = None

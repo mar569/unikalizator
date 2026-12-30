@@ -23,7 +23,11 @@ def health_check() -> dict[str, str]:
     acks_late=True,
 )
 def process_video_job(self, job_id: int) -> dict[str, str]:
-    logger.info("processing job %s task_id=%s", job_id, self.request.id)
+    logger.info(
+        "celery: start process_video_job id=%s celery_task=%s",
+        job_id,
+        self.request.id,
+    )
     telegram_id: int | None = None
 
     from app.services.maintenance import check_disk_space, cleanup_temp_files

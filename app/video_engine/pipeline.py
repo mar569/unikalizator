@@ -40,6 +40,13 @@ class VideoPipeline:
 
         for index, entry in enumerate(variants):
             out_path = output_dir / f"job{job_id}_variant{entry.variant_number}.mp4"
+            logger.info(
+                "job %s variant %s/%s rendering to %s",
+                job_id,
+                entry.variant_number,
+                total,
+                out_path.name,
+            )
             try:
                 _, variant_report = render_variant(
                     source_path,
