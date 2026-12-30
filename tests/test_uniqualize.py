@@ -55,11 +55,29 @@ def test_filter_chain_half_res_grain_rotate() -> None:
     cfg.export.width = 1080
     cfg.export.height = 1920
     info = VideoStreamInfo(width=1080, height=1920, fps=30, duration=10, codec="h264", has_audio=True)
-    chain = _video_filter_chain(cfg, info, knobs)
+    chain = _video_filter_chain(cfg, info, knobs, out_w=1080, out_h=1920)
+    assert "force_original_aspect_ratio=decrease" in chain
+    assert "force_original_aspect_ratio=increase" not in chain
+    assert "crop=" not in chain
+    assert "rotate=" not in chain
     assert "scale=iw/2" in chain
     assert "noise=alls=" in chain
-    if abs(knobs.rotation) >= 0.01:
-        assert "rotate=" in chain
+
+
+def test_filter_chain_transpose_for_rotated_source() -> None:
+    knobs = derive_uniqualize_knobs(2, profile=ProcessingProfile.MEDIUM, variant_index=1)
+    cfg = knobs_to_template_config(knobs, label="test", profile=ProcessingProfile.MEDIUM)
+    info = VideoStreamInfo(
+        width=1920,
+        height=1080,
+        fps=30,
+        duration=10,
+        codec="h264",
+        has_audio=True,
+        rotation_degrees=90,
+    )
+    chain = _video_filter_chain(cfg, info, knobs, out_w=1080, out_h=1920)
+    assert "transpose=1" in chain
 
 
 def test_uniqualize_fast_export_preset() -> None:

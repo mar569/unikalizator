@@ -11,10 +11,9 @@ from app.core.ffmpeg import FFmpegError, run_command
 from app.schemas.processing_profile import ProcessingProfile
 from app.video_engine.encode_quality import resolve_uniqualize_encode, scale_filter_flags
 from app.schemas.render_report import EncodeSummary, VariantRenderReport
-from app.schemas.template import AspectRatio, ColorPreset, TemplateConfig, default_template_config
+from app.schemas.template import ColorPreset, TemplateConfig, default_template_config
 from app.schemas.uniqualize import UniqualizeKnobs
 from app.video_engine.analytics import file_sha256, probe_summary
-from app.video_engine.crop import build_scale_crop_filter
 from app.video_engine.exporter import _validate_output
 from app.video_engine.filters import build_color_filter
 from app.video_engine.probe import VideoStreamInfo, display_dimensions, probe_video
@@ -42,6 +41,29 @@ def export_dimensions_for_source(
     w = max(2, int(w * scale) - int(w * scale) % 2)
     h = max(2, int(h * scale) - int(h * scale) % 2)
     return w, h
+
+
+def metadata_rotation_filters(rotation_degrees: int) -> list[str]:
+    """Поворот из метаданных исходника (с -noautorotate на входе)."""
+    r = int(rotation_degrees) % 360
+    if r == 0:
+        return []
+    if r == 90:
+        return ["transpose=1"]
+    if r == 270:
+        return ["transpose=2"]
+    if r == 180:
+        return ["hflip", "vflip"]
+    logger.warning("unsupported rotation metadata %s, skipping transpose", rotation_degrees)
+    return []
+
+
+def _fit_frame_without_crop(out_w: int, out_h: int, scale_flags: str) -> str:
+    """Вписать кадр в export без zoom-crop (как в исходном Reels)."""
+    return (
+        f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags={scale_flags},"
+        f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2"
+    )
 
 
 def derive_uniqualize_knobs(
@@ -129,30 +151,23 @@ def _video_filter_chain(
     config: TemplateConfig,
     source_info: VideoStreamInfo,
     knobs: UniqualizeKnobs,
+    *,
+    out_w: int,
+    out_h: int,
 ) -> str:
-    export = config.export
-    rotation = config.video.rotation
     scale_flags = scale_filter_flags(get_settings())
-    # rotate/noise на полном кадре душат CPU; делаем на 50% и возвращаем в export.
-    video_geom = config.video.model_copy(update={"rotation": 0.0})
-    filters: list[str] = [
-        build_scale_crop_filter(video_geom, source_info, export.width, export.height).replace(
-            "flags=lanczos", f"flags={scale_flags}"
-        ),
-    ]
+    filters: list[str] = []
+    filters.extend(metadata_rotation_filters(source_info.rotation_degrees))
+    filters.append(_fit_frame_without_crop(out_w, out_h, scale_flags))
+
     color = build_color_filter(config.color)
     if color:
         filters.append(color)
 
-    use_grain = knobs.grain_strength > 0
-    use_rotate = abs(rotation) >= 0.01
-    if use_grain or use_rotate:
+    if knobs.grain_strength > 0:
         filters.append("scale=iw/2:-2:flags=fast_bilinear")
-        if use_rotate:
-            filters.append(f"rotate={rotation}*PI/180:fillcolor=black@0")
-        if use_grain:
-            filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
-        filters.append(f"scale={export.width}:{export.height}:flags=lanczos")
+        filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
+        filters.append(f"scale=iw*2:ih*2:flags={scale_flags}")
 
     if config.video.playback_speed != 1.0:
         filters.append(f"setpts=PTS/{config.video.playback_speed}")
@@ -206,15 +221,9 @@ def render_uniqualize_variant(
     )
     config.export.width = out_w
     config.export.height = out_h
-    if out_h > out_w:
-        config.video.aspect_ratio = AspectRatio.R9_16
-    elif out_w > out_h:
-        config.video.aspect_ratio = AspectRatio.R16_9
-    else:
-        config.video.aspect_ratio = AspectRatio.R1_1
 
     export = config.export
-    vf = _video_filter_chain(config, source_info, knobs)
+    vf = _video_filter_chain(config, source_info, knobs, out_w=out_w, out_h=out_h)
     af = _audio_filter_chain(config, knobs)
     fps = int(max(15, min(60, round(source_info.fps or export.fps))))
 
@@ -226,6 +235,7 @@ def render_uniqualize_variant(
         "error",
         "-threads",
         "0",
+        "-noautorotate",
         "-i",
         str(source),
         "-vf",
