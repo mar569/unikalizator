@@ -10,13 +10,13 @@ from app.core.config import get_settings
 from app.core.ffmpeg import FFmpegError, run_command
 from app.schemas.processing_profile import PROFILE_CRF_DELTA, ProcessingProfile
 from app.schemas.render_report import EncodeSummary, VariantRenderReport
-from app.schemas.template import ColorPreset, TemplateConfig, default_template_config
+from app.schemas.template import AspectRatio, ColorPreset, TemplateConfig, default_template_config
 from app.schemas.uniqualize import UniqualizeKnobs
 from app.video_engine.analytics import file_sha256, probe_summary
 from app.video_engine.crop import build_scale_crop_filter
 from app.video_engine.exporter import _validate_output
 from app.video_engine.filters import build_color_filter
-from app.video_engine.probe import VideoStreamInfo, probe_video
+from app.video_engine.probe import VideoStreamInfo, display_dimensions, probe_video
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +27,14 @@ def export_dimensions_for_source(
     max_width: int,
     max_height: int,
 ) -> tuple[int, int]:
-    """Сохраняем разрешение источника (не апскейл) — быстрее на слабом VPS."""
-    w = max(2, int(source.width) - int(source.width) % 2)
-    h = max(2, int(source.height) - int(source.height) % 2)
+    """Размер export = как на экране (после rotate), без апскейла."""
+    disp_w, disp_h = display_dimensions(
+        source.width,
+        source.height,
+        source.rotation_degrees,
+    )
+    w = max(2, int(disp_w) - int(disp_w) % 2)
+    h = max(2, int(disp_h) - int(disp_h) % 2)
     if w <= max_width and h <= max_height:
         return w, h
     scale = min(max_width / w, max_height / h)
@@ -149,6 +154,7 @@ def _video_filter_chain(
 
     if config.video.playback_speed != 1.0:
         filters.append(f"setpts=PTS/{config.video.playback_speed}")
+    filters.append("setsar=1")
     filters.append("format=yuv420p")
     return ",".join(filters)
 
@@ -198,6 +204,12 @@ def render_uniqualize_variant(
     )
     config.export.width = out_w
     config.export.height = out_h
+    if out_h > out_w:
+        config.video.aspect_ratio = AspectRatio.R9_16
+    elif out_w > out_h:
+        config.video.aspect_ratio = AspectRatio.R16_9
+    else:
+        config.video.aspect_ratio = AspectRatio.R1_1
 
     export = config.export
     vf = _video_filter_chain(config, source_info, knobs)

@@ -29,6 +29,20 @@ def test_export_dimensions_keeps_source_when_smaller_than_cap() -> None:
     assert (w, h) == (1080, 1920)
 
 
+def test_export_dimensions_uses_display_size_when_rotated_metadata() -> None:
+    info = VideoStreamInfo(
+        width=1920,
+        height=1080,
+        fps=30,
+        duration=10,
+        codec="h264",
+        has_audio=True,
+        rotation_degrees=90,
+    )
+    w, h = export_dimensions_for_source(info, max_width=1080, max_height=1920)
+    assert (w, h) == (1080, 1920)
+
+
 def test_uniqualize_has_grain_and_rotation() -> None:
     knobs = derive_uniqualize_knobs(7, profile=ProcessingProfile.STRONG, variant_index=2)
     assert knobs.grain_strength >= 1

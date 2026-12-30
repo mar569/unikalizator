@@ -16,6 +16,43 @@ class VideoStreamInfo:
     duration: float
     codec: str | None
     has_audio: bool
+    rotation_degrees: int = 0
+
+    @property
+    def display_width(self) -> int:
+        w, _h = display_dimensions(self.width, self.height, self.rotation_degrees)
+        return w
+
+    @property
+    def display_height(self) -> int:
+        _w, h = display_dimensions(self.width, self.height, self.rotation_degrees)
+        return h
+
+
+def display_dimensions(width: int, height: int, rotation_degrees: int) -> tuple[int, int]:
+    """Размер кадра после учёта rotate/displaymatrix (как видит зритель)."""
+    r = int(rotation_degrees) % 360
+    if r in {90, 270}:
+        return height, width
+    return width, height
+
+
+def _parse_rotation_degrees(video_stream: dict) -> int:
+    tags = video_stream.get("tags") or {}
+    if "rotate" in tags:
+        try:
+            return int(float(tags["rotate"]))
+        except (TypeError, ValueError):
+            pass
+    for side in video_stream.get("side_data_list") or []:
+        if side.get("side_data_type") == "Display Matrix":
+            rot = side.get("rotation")
+            if rot is not None:
+                try:
+                    return int(float(rot))
+                except (TypeError, ValueError):
+                    pass
+    return 0
 
 
 def probe_video(path: Path, *, timeout_seconds: int = 120) -> VideoStreamInfo:
@@ -56,6 +93,7 @@ def probe_video(path: Path, *, timeout_seconds: int = 120) -> VideoStreamInfo:
         duration=duration,
         codec=video_stream.get("codec_name"),
         has_audio=has_audio,
+        rotation_degrees=_parse_rotation_degrees(video_stream),
     )
 
 
