@@ -78,6 +78,35 @@ class JobService:
         self._session.commit()
         return True
 
+    def rerender_from_job(
+        self,
+        job_id: int,
+        user_id: int,
+        *,
+        processing_profile: str | None = None,
+        variants_count: int | None = None,
+    ):
+        """Новая задача с тем же исходником (другая сила / повтор после просмотра результата)."""
+        job = self._jobs.get(job_id, user_id)
+        if not job:
+            return None
+        profile = processing_profile or job.processing_profile
+        template_id = job.template_id if not profile else None
+        if not template_id and not profile:
+            return None
+        if not Path(job.source_file).is_file():
+            return None
+        count = variants_count if variants_count is not None else job.variants_count
+        return self.create_and_enqueue(
+            user_id=user_id,
+            telegram_id=job.user.telegram_id,
+            source_path=job.source_file,
+            source_filename=job.source_filename,
+            variants_count=count,
+            template_id=template_id,
+            processing_profile=profile,
+        )
+
     def restart_job(self, job_id: int, user_id: int):
         """Повторно поставить ту же задачу в очередь (без дубля #4 при зависшем PROCESSING)."""
         from app.database.models import JobStatusEnum
@@ -87,9 +116,11 @@ class JobService:
             return None
         if job.status in {
             JobStatusEnum.COMPLETED,
+            JobStatusEnum.FAILED,
+            JobStatusEnum.PARTIALLY_COMPLETED,
             JobStatusEnum.CANCELLED,
         }:
-            return None
+            return self.rerender_from_job(job_id, user_id)
         if not Path(job.source_file).is_file():
             self._jobs.set_status(
                 job,

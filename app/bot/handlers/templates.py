@@ -37,9 +37,17 @@ async def list_templates(callback: CallbackQuery) -> None:
 
     templates = await run_db(load)
     if not templates:
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="➕ Создать шаблон", callback_data="menu:create_template")],
+                [InlineKeyboardButton(text="◀️ Назад", callback_data="menu:main")],
+            ]
+        )
         await callback.message.edit_text(
-            "Шаблонов пока нет. Создайте первый.",
-            reply_markup=main_menu_kb(),
+            "Шаблонов пока нет. Advanced-режим — только со своим шаблоном.",
+            reply_markup=kb,
         )
     else:
         await callback.message.edit_text(

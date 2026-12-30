@@ -83,7 +83,7 @@ def build_variants_for_profile(
             variant_index=number,
         )
         label = f"Вариант {number}"
-        cfg = knobs_to_template_config(knobs, label=f"{base_name} — {label}")
+        cfg = knobs_to_template_config(knobs, label=f"{base_name} — {label}", profile=profile)
         entries.append(
             VariantManifestEntry(
                 variant_number=number,

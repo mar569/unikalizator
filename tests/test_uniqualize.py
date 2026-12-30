@@ -50,6 +50,13 @@ def test_filter_chain_half_res_grain_rotate() -> None:
 
 def test_uniqualize_fast_export_preset() -> None:
     knobs = derive_uniqualize_knobs(1, profile=ProcessingProfile.MEDIUM, variant_index=1)
-    cfg = knobs_to_template_config(knobs, label="test")
+    cfg = knobs_to_template_config(knobs, label="test", profile=ProcessingProfile.MEDIUM)
     assert cfg.export.preset == "veryfast"
     assert cfg.export.crf >= 18
+
+
+def test_strong_uses_lower_crf_than_soft() -> None:
+    knobs = derive_uniqualize_knobs(5, profile=ProcessingProfile.STRONG, variant_index=1)
+    soft_cfg = knobs_to_template_config(knobs, label="t", profile=ProcessingProfile.SOFT)
+    strong_cfg = knobs_to_template_config(knobs, label="t", profile=ProcessingProfile.STRONG)
+    assert strong_cfg.export.crf < soft_cfg.export.crf

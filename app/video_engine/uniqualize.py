@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.core.ffmpeg import FFmpegError, run_command
-from app.schemas.processing_profile import ProcessingProfile
+from app.schemas.processing_profile import PROFILE_CRF_DELTA, ProcessingProfile
 from app.schemas.render_report import EncodeSummary, VariantRenderReport
 from app.schemas.template import ColorPreset, TemplateConfig, default_template_config
 from app.schemas.uniqualize import UniqualizeKnobs
@@ -45,37 +45,46 @@ def derive_uniqualize_knobs(
     variant_index: int,
 ) -> UniqualizeKnobs:
     rng = random.Random(seed)
-    tier = 1.0
     if profile == ProcessingProfile.SOFT:
-        tier = 0.55
+        visual_tier = 0.55
+        signal_tier = 0.55
     elif profile == ProcessingProfile.MEDIUM:
-        tier = 1.0
-    elif profile == ProcessingProfile.STRONG:
-        tier = 1.15
+        visual_tier = 1.0
+        signal_tier = 1.0
+    else:
+        # Сильная: больше «сигнала» для алгоритмов (зерно/звук), цвет почти как стандарт.
+        visual_tier = 1.02
+        signal_tier = 1.2
 
     vj = 1.0 + (variant_index - 1) * 0.12
-    spread = tier * vj
+    spread_visual = visual_tier * vj
+    spread_signal = signal_tier * vj
 
     return UniqualizeKnobs(
         seed=seed,
-        playback_speed=round(1.0 + rng.uniform(-0.008, 0.008) * spread, 4),
-        crop_x=round(rng.uniform(-0.045, 0.045) * spread, 4),
-        crop_y=round(rng.uniform(-0.04, 0.04) * spread, 4),
-        scale=round(1.0 + rng.uniform(0.01, 0.045) * spread, 4),
-        rotation=round(rng.uniform(-0.8, 0.8) * spread, 3),
-        hue=round(rng.uniform(-5.5, 5.5) * spread, 2),
-        saturation=round(1.0 + rng.uniform(-0.04, 0.08) * spread, 4),
-        brightness=round(min(0.06, rng.uniform(0.01, 0.045) * spread), 4),
-        contrast=round(1.0 + rng.uniform(0.0, 0.06) * spread, 4),
-        gamma=round(1.0 + rng.uniform(0.0, 0.03) * spread, 4),
-        grain_strength=int(min(8, max(1, rng.randint(2, 5) * tier))),
-        audio_volume=round(1.0 + rng.uniform(-0.04, 0.03) * spread, 4),
-        audio_highpass_hz=35 if tier > 0.7 else 0,
+        playback_speed=round(1.0 + rng.uniform(-0.008, 0.008) * spread_signal, 4),
+        crop_x=round(rng.uniform(-0.045, 0.045) * spread_visual, 4),
+        crop_y=round(rng.uniform(-0.04, 0.04) * spread_visual, 4),
+        scale=round(1.0 + rng.uniform(0.01, 0.045) * spread_visual, 4),
+        rotation=round(rng.uniform(-0.8, 0.8) * spread_visual, 3),
+        hue=round(rng.uniform(-5.5, 5.5) * spread_visual, 2),
+        saturation=round(1.0 + rng.uniform(-0.04, 0.08) * spread_visual, 4),
+        brightness=round(min(0.06, rng.uniform(0.01, 0.045) * spread_visual), 4),
+        contrast=round(1.0 + rng.uniform(0.0, 0.06) * spread_visual, 4),
+        gamma=round(1.0 + rng.uniform(0.0, 0.03) * spread_visual, 4),
+        grain_strength=int(min(8, max(1, rng.randint(2, 5) * signal_tier))),
+        audio_volume=round(1.0 + rng.uniform(-0.04, 0.03) * spread_signal, 4),
+        audio_highpass_hz=35 if signal_tier > 0.7 else 0,
         strip_metadata=True,
     )
 
 
-def knobs_to_template_config(knobs: UniqualizeKnobs, *, label: str) -> TemplateConfig:
+def knobs_to_template_config(
+    knobs: UniqualizeKnobs,
+    *,
+    label: str,
+    profile: ProcessingProfile = ProcessingProfile.MEDIUM,
+) -> TemplateConfig:
     settings = get_settings()
     cfg = default_template_config(name=label)
     cfg.text.title.enabled = False
@@ -93,15 +102,17 @@ def knobs_to_template_config(knobs: UniqualizeKnobs, *, label: str) -> TemplateC
     cfg.color.saturation = knobs.saturation
     cfg.color.gamma = knobs.gamma
     cfg.color.hue = knobs.hue
-    cfg.color.sharpness = 0.2
+    cfg.color.sharpness = 0.05 if profile == ProcessingProfile.SOFT else 0.1
     cfg.color.preset = ColorPreset.NONE
+    base_crf = settings.uniqualize_crf
+    delta = PROFILE_CRF_DELTA.get(profile, 0)
+    cfg.export.crf = int(max(18, min(28, base_crf + delta)))
     cfg.audio.original_volume = knobs.audio_volume
     cfg.audio.fade_in_seconds = 0.08
     cfg.audio.fade_out_seconds = 0.12
     cfg.export.width = settings.default_output_width
     cfg.export.height = settings.default_output_height
     cfg.export.match_source_fps = True
-    cfg.export.crf = settings.uniqualize_crf
     cfg.export.preset = settings.uniqualize_ffmpeg_preset
     cfg.export.audio_bitrate_kbps = settings.uniqualize_audio_bitrate_kbps
     cfg.export.faststart = True
@@ -134,7 +145,7 @@ def _video_filter_chain(
             filters.append(f"rotate={rotation}*PI/180:fillcolor=black@0")
         if use_grain:
             filters.append(f"noise=alls={knobs.grain_strength}:allf=t+u")
-        filters.append(f"scale={export.width}:{export.height}:flags=fast_bilinear")
+        filters.append(f"scale={export.width}:{export.height}:flags=lanczos")
 
     if config.video.playback_speed != 1.0:
         filters.append(f"setpts=PTS/{config.video.playback_speed}")

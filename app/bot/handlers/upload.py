@@ -54,7 +54,7 @@ def _job_summary(data: dict) -> str:
         f"• Файл: {data.get('source_filename')}\n"
         f"{mode_line}\n"
         f"• Готовых файлов: {count}\n\n"
-        "Под капотом: микро-скорость, кадр, цвет, зерно, звук, новые метаданные."
+        "Исходник остаётся на сервере — после просмотра можно переуникализировать в «Истории»."
     )
 
 
@@ -330,7 +330,7 @@ async def pick_template_for_job(callback: CallbackQuery, state: FSMContext) -> N
 async def change_variants_from_confirm(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(CreateVideoStates.choose_variants)
     await callback.message.edit_text(
-        "Сколько вариантов создать (1–5)?\nПо умолчанию рекомендуется 2.",
+        "Сколько файлов на выходе (1–5)?\nПо умолчанию — 1.",
         reply_markup=variants_kb(),
     )
     await callback.answer()

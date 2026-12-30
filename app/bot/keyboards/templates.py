@@ -15,6 +15,7 @@ def templates_list_kb(templates: list) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    rows.append([InlineKeyboardButton(text="➕ Создать шаблон", callback_data="menu:create_template")])
     rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

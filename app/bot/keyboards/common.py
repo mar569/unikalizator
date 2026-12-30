@@ -7,11 +7,20 @@ def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="🎬 Создать видео", callback_data="menu:create")],
-            [InlineKeyboardButton(text="🧩 Мои шаблоны", callback_data="menu:templates")],
-            [InlineKeyboardButton(text="➕ Создать шаблон", callback_data="menu:create_template")],
-            [InlineKeyboardButton(text="📂 История обработок", callback_data="menu:history")],
+            [InlineKeyboardButton(text="📂 История", callback_data="menu:history")],
+            [InlineKeyboardButton(text="🧩 Шаблоны (Advanced)", callback_data="menu:templates")],
             [InlineKeyboardButton(text="⚙️ Настройки", callback_data="menu:settings")],
-            [InlineKeyboardButton(text="ℹ️ Помощь", callback_data="menu:help")],
+        ]
+    )
+
+
+def history_rerender_strength_kb(job_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🌤 Мягкая", callback_data=f"hist:redir:{job_id}:soft")],
+            [InlineKeyboardButton(text="⚖️ Стандарт", callback_data=f"hist:redir:{job_id}:medium")],
+            [InlineKeyboardButton(text="🔥 Сильная", callback_data=f"hist:redir:{job_id}:strong")],
+            [InlineKeyboardButton(text="◀️ Назад", callback_data=f"hist:{job_id}")],
         ]
     )
 

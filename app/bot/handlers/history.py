@@ -6,7 +6,8 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot.db import run_db
-from app.bot.keyboards.common import back_to_menu_kb
+from app.bot.keyboards.common import back_to_menu_kb, history_rerender_strength_kb
+from app.schemas.processing_profile import PROFILE_LABELS, ProcessingProfile
 from app.database.models import JobStatusEnum, OutputFileStatus
 from app.database.repositories import UserRepository
 from app.services.job_service import JobService
@@ -126,8 +127,23 @@ async def history_detail(callback: CallbackQuery) -> None:
         rows.append(
             [InlineKeyboardButton(text="⏹ Отменить", callback_data=f"hist:cancel:{job_id}")]
         )
+    finished = {
+        JobStatusEnum.COMPLETED,
+        JobStatusEnum.FAILED,
+        JobStatusEnum.PARTIALLY_COMPLETED,
+        JobStatusEnum.CANCELLED,
+    }
+    if job.processing_profile and job.status in finished:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🎚 Переуникализировать (другая сила)",
+                    callback_data=f"hist:rerender:{job_id}",
+                )
+            ]
+        )
     rows.append(
-        [InlineKeyboardButton(text="🔁 Повторить рендер", callback_data=f"hist:retry:{job_id}")]
+        [InlineKeyboardButton(text="🔁 Заново (та же сила)", callback_data=f"hist:retry:{job_id}")]
     )
     rows.append([InlineKeyboardButton(text="🗑 Удалить результаты", callback_data=f"hist:del:{job_id}")])
     rows.append([InlineKeyboardButton(text="◀️ История", callback_data="menu:history")])
@@ -196,9 +212,80 @@ async def history_retry(callback: CallbackQuery) -> None:
             show_alert=True,
         )
         return
-    await callback.answer(f"Задача #{new_job.id} снова в очереди")
+    await callback.answer(f"Задача #{new_job.id} в очереди")
     await callback.message.answer(
-        f"🔁 Повторный рендер запущен.\nЗадача #{new_job.id} • {new_job.variants_count} вариант(ов)."
+        f"🔁 Заново с тем же исходником.\nЗадача #{new_job.id} • {_job_mode_label(new_job)} • "
+        f"{new_job.variants_count} файл(ов)."
+    )
+
+
+@router.callback_query(F.data.startswith("hist:rerender:"))
+async def history_pick_rerender_strength(callback: CallbackQuery) -> None:
+    job_id = int(callback.data.split(":")[-1])
+
+    def load(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).get_job(job_id, user.id)
+
+    job = await run_db(load)
+    if not job or not job.processing_profile:
+        await callback.answer("Только для стандартной уникализации", show_alert=True)
+        return
+    if job.status not in {
+        JobStatusEnum.COMPLETED,
+        JobStatusEnum.FAILED,
+        JobStatusEnum.PARTIALLY_COMPLETED,
+        JobStatusEnum.CANCELLED,
+    }:
+        await callback.answer("Дождитесь завершения текущей задачи", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        f"Задача #{job_id} • {job.source_filename}\n\n"
+        "Исходник на сервере сохранён. Выберите силу для новой обработки:",
+        reply_markup=history_rerender_strength_kb(job_id),
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.regexp(r"^hist:redir:\d+:(soft|medium|strong)$"))
+async def history_rerender_with_strength(callback: CallbackQuery) -> None:
+    parts = callback.data.split(":")
+    job_id = int(parts[2])
+    profile_value = parts[3]
+
+    try:
+        profile = ProcessingProfile(profile_value)
+    except ValueError:
+        await callback.answer("Неизвестный профиль", show_alert=True)
+        return
+
+    def work(session):
+        user = UserRepository(session).get_or_create(
+            callback.from_user.id,
+            callback.from_user.username,
+        )
+        return JobService(session).rerender_from_job(
+            job_id,
+            user.id,
+            processing_profile=profile.value,
+        )
+
+    new_job = await run_db(work)
+    if not new_job:
+        await callback.answer(
+            "Не удалось: нет исходника на сервере (загрузите MP4 снова)",
+            show_alert=True,
+        )
+        return
+    label = PROFILE_LABELS[profile]
+    await callback.answer(f"Задача #{new_job.id} в очереди")
+    await callback.message.answer(
+        f"🎚 Переуникализация.\nЗадача #{new_job.id}\n{label}\n"
+        f"Файл: {new_job.source_filename}"
     )
 
 
