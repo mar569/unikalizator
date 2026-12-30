@@ -25,8 +25,9 @@ async def show_settings(callback: CallbackQuery) -> None:
         f"режим {settings.uniqualize_quality_mode}\n"
         f"Экспорт до {settings.default_output_width}×{settings.default_output_height}, "
         f"FPS как в исходнике\n"
-        f"Отправка в Telegram: до {settings.telegram_max_send_mb} MB "
-        f"(загрузка в бота — до лимита сервера; Bot API ~20 MB без Local Bot API)"
+        f"Отправка в Telegram: до {settings.effective_telegram_max_send_mb} MB "
+        f"(в .env TELEGRAM_MAX_SEND_MB={settings.telegram_max_send_mb}; "
+        f"Local API: {'да' if settings.uses_local_telegram_api else 'нет'})"
     )
     await callback.message.edit_text(text, reply_markup=back_to_menu_kb())
     await callback.answer()

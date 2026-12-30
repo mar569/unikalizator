@@ -55,3 +55,34 @@ def test_max_video_size_bytes() -> None:
         by_name=True,
     )
     assert settings.max_video_size_bytes == 100 * 1024 * 1024
+
+
+def test_effective_send_limit_with_local_bot_api() -> None:
+    settings = Settings.model_validate(
+        {
+            "BOT_TOKEN": "x",
+            "TELEGRAM_ADMIN_IDS": "1",
+            "DATABASE_URL": "postgresql+psycopg://u:p@localhost/db",
+            "REDIS_URL": "redis://localhost/0",
+            "TELEGRAM_API_BASE_URL": "http://telegram-bot-api:8081",
+            "TELEGRAM_MAX_SEND_MB": 49,
+            "MAX_VIDEO_SIZE_MB": 500,
+        },
+        by_name=True,
+    )
+    assert settings.effective_telegram_max_send_mb == 200
+    assert settings.effective_telegram_max_send_bytes >= 83 * 1024 * 1024
+
+
+def test_effective_send_without_local_uses_cloud_limit() -> None:
+    settings = Settings.model_validate(
+        {
+            "BOT_TOKEN": "x",
+            "TELEGRAM_ADMIN_IDS": "1",
+            "DATABASE_URL": "postgresql+psycopg://u:p@localhost/db",
+            "REDIS_URL": "redis://localhost/0",
+            "TELEGRAM_MAX_SEND_MB": 49,
+        },
+        by_name=True,
+    )
+    assert settings.effective_telegram_max_send_mb == 49

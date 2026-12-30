@@ -74,15 +74,23 @@ async def _notify_async(telegram_id: int, job: ProcessingJob) -> None:
             if not path.is_file():
                 continue
             size = path.stat().st_size
-            if size > settings.telegram_max_send_bytes:
+            if size > settings.effective_telegram_max_send_bytes:
+                mb = sz // (1024 * 1024) if (sz := size) else 0
+                if settings.uses_local_telegram_api:
+                    hint = (
+                        f"Лимит отправки {settings.effective_telegram_max_send_mb} MB "
+                        f"(TELEGRAM_MAX_SEND_MB в .env). Увеличьте или снизьте CRF/разрешение."
+                    )
+                else:
+                    hint = (
+                        f"Лимит облачного Bot API {settings.telegram_max_send_mb} MB. "
+                        "Подключите Local Bot API (TELEGRAM_API_BASE_URL) и TELEGRAM_MAX_SEND_MB=200."
+                    )
                 await _send_with_retry(
-                    lambda o=output, sz=size: bot.send_message(
+                    lambda o=output, text_hint=hint, size_mb=mb: bot.send_message(
                         telegram_id,
-                        f"Вариант {o.variant_number}: файл {sz // (1024 * 1024)} MB — "
-                        f"слишком большой для стандартного Bot API (лимит {settings.telegram_max_send_mb} MB). "
-                        "Файл сохранён на сервере в storage/output. "
-                        "Для больших файлов подключите Local Telegram Bot API Server "
-                        "(TELEGRAM_API_BASE_URL).",
+                        f"Вариант {o.variant_number}: файл ~{size_mb} MB не отправлен в чат. {text_hint} "
+                        "Файл на сервере: storage/output.",
                     ),
                     label=f"variant {output.variant_number} too large",
                 )
@@ -114,12 +122,13 @@ async def _send_output_file(bot: Bot, telegram_id: int, path: Path, variant_numb
     if not path.is_file():
         return False
     size = path.stat().st_size
-    if size > settings.telegram_max_send_bytes:
+    if size > settings.effective_telegram_max_send_bytes:
+        limit = settings.effective_telegram_max_send_mb
         await _send_with_retry(
             lambda: bot.send_message(
                 telegram_id,
-                f"Вариант {variant_number}: файл слишком большой для Bot API "
-                f"(>{settings.telegram_max_send_mb} MB). Файл на сервере: {path}",
+                f"Вариант {variant_number}: файл ~{size // (1024 * 1024)} MB "
+                f"(лимит отправки {limit} MB). Файл на сервере: {path}",
             ),
             label="resend too large",
         )

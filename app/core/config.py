@@ -189,6 +189,20 @@ class Settings(BaseSettings):
         return self.telegram_max_send_mb * 1024 * 1024
 
     @property
+    def effective_telegram_max_send_mb(self) -> int:
+        """Лимит отправки MP4 в чат. Local Bot API — не 49 MB облака."""
+        if not self.uses_local_telegram_api:
+            return self.telegram_max_send_mb
+        configured = self.telegram_max_send_mb
+        if configured <= 49:
+            configured = 200
+        return min(self.max_video_size_mb, configured)
+
+    @property
+    def effective_telegram_max_send_bytes(self) -> int:
+        return self.effective_telegram_max_send_mb * 1024 * 1024
+
+    @property
     def telegram_bot_download_max_bytes(self) -> int:
         return self.telegram_bot_download_max_mb * 1024 * 1024
 
@@ -237,6 +251,7 @@ class Settings(BaseSettings):
             "storage_path": str(self.storage_path),
             "max_concurrent_renders": self.max_concurrent_renders,
             "telegram_max_send_mb": self.telegram_max_send_mb,
+            "effective_telegram_max_send_mb": self.effective_telegram_max_send_mb,
             "uses_local_telegram_api": self.uses_local_telegram_api,
             "bot_polling_enabled": self.bot_polling_enabled,
         }
