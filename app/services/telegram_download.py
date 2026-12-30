@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -12,6 +13,13 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 _LOCAL_API_FILES_ROOT = Path("/var/lib/telegram-bot-api")
+
+
+def _path_under_local_api_storage(raw_path: str) -> bool:
+    """Пути Local Bot API на volume — не читаем с диска (другой uid → errno 13)."""
+    norm = raw_path.replace("\\", "/").lstrip("/")
+    root = str(_LOCAL_API_FILES_ROOT).replace("\\", "/").lstrip("/")
+    return norm == root or norm.startswith(f"{root}/") or raw_path.startswith(str(_LOCAL_API_FILES_ROOT))
 
 
 def _local_api_download_urls(base: str, token: str, raw_path: str) -> list[str]:
@@ -67,22 +75,25 @@ async def download_telegram_file(bot: Bot, file_id: str, destination: Path) -> N
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     tg_file = await bot.get_file(file_id)
-    raw_path = tg_file.file_path
+    raw_path = tg_file.file_path or ""
     if settings.telegram_api_base_url and raw_path:
-        resolved = _resolve_local_api_path(raw_path)
-        if resolved is not None:
-            try:
-                logger.info("Local Bot API file copy %s -> %s", resolved, destination)
-                shutil.copy2(resolved, destination)
-                return
-            except OSError as exc:
-                logger.warning("local copy failed (%s), using HTTP", exc)
-
         urls = _local_api_download_urls(
             settings.telegram_api_base_url,
             bot.token,
             raw_path,
         )
+        if not _path_under_local_api_storage(raw_path):
+            resolved = _resolve_local_api_path(raw_path)
+            if resolved is not None and os.access(resolved, os.R_OK):
+                try:
+                    logger.info("Local Bot API file copy %s -> %s", resolved, destination)
+                    shutil.copy2(resolved, destination)
+                    return
+                except OSError as exc:
+                    logger.warning("local copy failed (%s), using HTTP", exc)
+        else:
+            logger.info("Local Bot API HTTP download (skip volume read): %s", raw_path)
+
         await _download_via_local_http(
             urls,
             destination,
@@ -95,10 +106,18 @@ async def download_telegram_file(bot: Bot, file_id: str, destination: Path) -> N
 
 def _resolve_local_api_path(raw_path: str) -> Path | None:
     path = Path(raw_path)
-    if path.is_file():
-        return path
-    if not path.is_absolute() and _LOCAL_API_FILES_ROOT.is_dir():
-        nested = _LOCAL_API_FILES_ROOT / raw_path.lstrip("/")
-        if nested.is_file():
-            return nested
+    try:
+        if path.is_file():
+            return path
+    except OSError:
+        return None
+    if not path.is_absolute():
+        try:
+            if not _LOCAL_API_FILES_ROOT.is_dir():
+                return None
+            nested = _LOCAL_API_FILES_ROOT / raw_path.lstrip("/")
+            if nested.is_file():
+                return nested
+        except OSError:
+            return None
     return None
