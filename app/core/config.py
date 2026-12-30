@@ -75,6 +75,11 @@ class Settings(BaseSettings):
         description="Лимит Bot API на скачивание без Local Bot API Server",
     )
     telegram_api_base_url: str | None = Field(default=None, alias="TELEGRAM_API_BASE_URL")
+    telegram_http_timeout_seconds: int = Field(
+        default=7200,
+        ge=60,
+        alias="TELEGRAM_HTTP_TIMEOUT_SECONDS",
+    )
     telegram_delivery_retries: int = Field(default=3, ge=1, le=10, alias="TELEGRAM_DELIVERY_RETRIES")
 
     bot_polling_enabled: bool = Field(default=True, alias="BOT_POLLING_ENABLED")

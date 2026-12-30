@@ -114,7 +114,7 @@ async def receive_video(message: Message, state: FSMContext) -> None:
             "Варианты:\n"
             "• в CapCut экспорт ниже битрейта / короче ролик (обычно до ~18–20 MB);\n"
             "• отправьте как «сжатое видео», не исходник 100+ MB;\n"
-            "• для больших файлов — Local Bot API Server (TELEGRAM_API_BASE_URL в .env)."
+            "• включите Local Bot API на VPS (см. docs/TELEGRAM_LARGE_FILES.md)."
         )
         return
 
