@@ -25,7 +25,14 @@ def get_engine() -> Engine:
 
 @lru_cache
 def get_session_factory() -> SessionFactory:
-    return sessionmaker(bind=get_engine(), autoflush=False, autocommit=False, future=True)
+    # Бот читает атрибуты ORM после закрытия session в run_db (asyncio.to_thread).
+    return sessionmaker(
+        bind=get_engine(),
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+        future=True,
+    )
 
 
 @contextmanager

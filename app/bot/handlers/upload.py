@@ -164,16 +164,17 @@ async def _finish_video_upload(
         await run_db(validate)
 
         def load_user(session):
-            return UserRepository(session).get_or_create(
+            user = UserRepository(session).get_or_create(
                 message.from_user.id,
                 message.from_user.username,
             )
+            return user.id
 
-        user = await run_db(load_user)
+        user_id = await run_db(load_user)
         await state.update_data(
             source_path=str(destination),
             source_filename=Path(filename).name,
-            user_id=user.id,
+            user_id=user_id,
             variants_count=settings.default_variants_count,
             template_id=None,
             template_name=None,
@@ -206,9 +207,10 @@ async def _finish_video_upload(
                 chat_id=message.chat.id,
                 message_id=progress_message_id,
                 text=user_message,
+                parse_mode=None,
             )
         except Exception:
-            await message.answer(user_message)
+            await message.answer(user_message, parse_mode=None)
 
 
 @router.message(F.video | F.document)
@@ -332,7 +334,7 @@ async def confirm_job(callback: CallbackQuery, state: FSMContext) -> None:
 
     def enqueue(session):
         job_service = JobService(session)
-        return job_service.create_and_enqueue(
+        job = job_service.create_and_enqueue(
             user_id=data["user_id"],
             telegram_id=callback.from_user.id,
             template_id=data.get("template_id"),
@@ -341,9 +343,10 @@ async def confirm_job(callback: CallbackQuery, state: FSMContext) -> None:
             source_filename=data["source_filename"],
             variants_count=data["variants_count"],
         )
+        return job.id
 
     try:
-        job = await run_db(enqueue)
+        job_id = await run_db(enqueue)
     except Exception as exc:
         await state.update_data(job_submitting=False)
         await callback.answer(f"Ошибка: {exc}", show_alert=True)
@@ -351,7 +354,7 @@ async def confirm_job(callback: CallbackQuery, state: FSMContext) -> None:
 
     await state.clear()
     await callback.message.edit_text(
-        f"⏳ Задача #{job.id} поставлена в очередь.\n"
+        f"⏳ Задача #{job_id} поставлена в очередь.\n"
         f"Вариантов: {data['variants_count']}. Статус — в «Истории».\n"
         "По завершении видео придут в этот чат.",
         reply_markup=main_menu_kb(),
