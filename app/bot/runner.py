@@ -17,6 +17,7 @@ from app.bot.polling_lock import PollingLockError, RedisPollingLock
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.core.security import parse_admin_ids
+from app.services.local_bot_api_volume import log_local_bot_api_volume_status
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ async def _prepare_telegram_session(bot) -> None:
     logger.info("Bot authorized as @%s (id=%s)", me.username, me.id)
     if settings.telegram_api_base_url:
         logger.info("Using local Telegram API at %s", settings.telegram_api_base_url)
+    log_local_bot_api_volume_status()
     webhook = await bot.get_webhook_info()
     if webhook.url:
         logger.warning("Webhook was set (%s), removing for polling", webhook.url)

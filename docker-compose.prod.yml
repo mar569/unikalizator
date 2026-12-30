@@ -65,6 +65,8 @@ services:
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?set TELEGRAM_API_HASH from my.telegram.org}
       TELEGRAM_LOCAL: "1"
       TELEGRAM_STAT: "1"
+      TELEGRAM_STORAGE_UID: "1000"
+      TELEGRAM_STORAGE_GID: "1000"
     volumes:
       - telegram_bot_api_data:/var/lib/telegram-bot-api
       - ./scripts/telegram-bot-api-entrypoint.sh:/entrypoint-uid.sh:ro

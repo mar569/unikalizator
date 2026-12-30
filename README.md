@@ -4,7 +4,7 @@ Telegram-бот для редакционных вариаций коротки�
 
 Спецификация: [SPECIFICATION.md](./SPECIFICATION.md)  
 Production (VPS): [DEPLOYMENT.md](./DEPLOYMENT.md)  
-Файлы до 500 MB: [docs/TELEGRAM_LARGE_FILES.md](./docs/TELEGRAM_LARGE_FILES.md)  
+Файлы до 500 MB: [docs/TELEGRAM_LARGE_FILES.md](./docs/TELEGRAM_LARGE_FILES.md) · архитектура Local API: [docs/LOCAL_BOT_API_ARCHITECTURE.md](./docs/LOCAL_BOT_API_ARCHITECTURE.md)  
 Эксплуатация: [OPERATIONS.md](./OPERATIONS.md)
 
 ## Возможности

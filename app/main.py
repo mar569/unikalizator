@@ -107,9 +107,22 @@ def run_telegram_diag() -> int:
 
     from app.bot.factory import create_bot
     from app.core.security import parse_admin_ids
+    from app.services.local_bot_api_volume import inspect_local_bot_api_volume
 
     settings = get_settings()
     admins = parse_admin_ids(settings.telegram_admin_ids)
+    volume = inspect_local_bot_api_volume()
+    if volume.configured:
+        logger.info(
+            "Local Bot API volume: ok=%s path=%s — %s",
+            volume.ok,
+            volume.mount_path,
+            volume.detail,
+        )
+        if volume.sample_entries:
+            logger.info("volume top-level: %s", ", ".join(volume.sample_entries))
+        if not volume.ok:
+            return 1
 
     async def _run() -> int:
         bot = create_bot()

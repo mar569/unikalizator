@@ -75,6 +75,11 @@ class Settings(BaseSettings):
         description="Лимит Bot API на скачивание без Local Bot API Server",
     )
     telegram_api_base_url: str | None = Field(default=None, alias="TELEGRAM_API_BASE_URL")
+    telegram_local_files_root: str | None = Field(
+        default=None,
+        alias="TELEGRAM_LOCAL_FILES_ROOT",
+        description="Корень volume Local Bot API в контейнере бота (по умолчанию /var/lib/telegram-bot-api)",
+    )
     telegram_http_timeout_seconds: int = Field(
         default=7200,
         ge=60,
@@ -96,6 +101,7 @@ class Settings(BaseSettings):
         "celery_result_backend",
         "celery_worker_concurrency",
         "telegram_api_base_url",
+        "telegram_local_files_root",
         "postgres_password",
         mode="before",
     )

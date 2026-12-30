@@ -7,10 +7,9 @@ from pathlib import Path
 from aiogram import Bot
 
 from app.core.config import get_settings
+from app.services.local_bot_api_volume import local_api_files_root
 
 logger = logging.getLogger(__name__)
-
-_LOCAL_API_FILES_ROOT = Path("/var/lib/telegram-bot-api")
 
 
 class TelegramDownloadError(RuntimeError):
@@ -43,7 +42,7 @@ def resolve_local_bot_api_path(file_path: str) -> Path:
     path = Path(raw)
     candidates: list[Path] = [path]
     if not path.is_absolute():
-        candidates.append(_LOCAL_API_FILES_ROOT / raw.lstrip("/"))
+        candidates.append(local_api_files_root() / raw.lstrip("/"))
 
     last_os_error: OSError | None = None
     for candidate in candidates:

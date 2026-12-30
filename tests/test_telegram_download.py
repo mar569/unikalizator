@@ -18,9 +18,10 @@ def test_is_local_bot_api_file_path() -> None:
 
 
 def test_resolve_local_bot_api_path_existing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.services.telegram_download as mod
-
-    monkeypatch.setattr(mod, "_LOCAL_API_FILES_ROOT", tmp_path)
+    monkeypatch.setattr(
+        "app.services.telegram_download.local_api_files_root",
+        lambda: tmp_path,
+    )
     inner = tmp_path / "123" / "documents"
     inner.mkdir(parents=True)
     f = inner / "file_0.mp4"
