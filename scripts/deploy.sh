@@ -13,7 +13,11 @@ if [[ ! -f .env ]]; then
 fi
 
 echo "==> Pull latest code"
-git pull --ff-only
+if ! git pull --ff-only; then
+  echo "ERROR: git pull failed. If VPS changed tracked files, run:" >&2
+  echo "  git checkout -- scripts/docker-entrypoint.sh && git pull --ff-only" >&2
+  exit 1
+fi
 
 echo "==> Build images"
 docker compose -f "$COMPOSE_FILE" build

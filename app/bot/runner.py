@@ -16,6 +16,7 @@ from app.bot.middlewares import AdminAuthMiddleware
 from app.bot.polling_lock import PollingLockError, RedisPollingLock
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.core.security import parse_admin_ids
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,13 @@ async def run_polling() -> None:
 
     if not settings.bot_polling_enabled:
         logger.error("BOT_POLLING_ENABLED=false — bot process exiting")
+        raise SystemExit(1)
+    if not settings.bot_token.strip():
+        logger.error("BOT_TOKEN не задан")
+        raise SystemExit(1)
+    admins = parse_admin_ids(settings.telegram_admin_ids)
+    if not admins:
+        logger.error("TELEGRAM_ADMIN_IDS пуст — укажите свой Telegram ID")
         raise SystemExit(1)
 
     lock = RedisPollingLock()

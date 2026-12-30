@@ -211,7 +211,7 @@ async def video_without_upload_flow(message: Message, state: FSMContext) -> None
     await message.answer(
         "Чтобы обработать видео, нажмите «🎬 Создать видео» в меню (/start), "
         "затем отправьте MP4.\n\n"
-        "Файл до ~20 MB (стандартный Telegram Bot API).",
+        f"До {get_settings().max_video_size_mb} MB при Local Bot API на сервере.",
         reply_markup=main_menu_kb(),
     )
 

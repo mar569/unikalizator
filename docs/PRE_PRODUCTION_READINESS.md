@@ -15,7 +15,14 @@
 | VPS deploy | VPS REQUIRED |
 | Alembic `20251230_0002` | NOT TESTED на реальной БД в этом прогоне |
 
-**Общий вывод:** см. финальный отчёт в чате — ожидаемо **READY WITH LIMITATIONS** до проверки на VPS и с реальным `BOT_TOKEN`.
+**Общий вывод (2025-12-30):** после фиксов polling, `ClientTimeout`, Local Bot API, redis-py 6.x — **READY WITH LIMITATIONS** до полного E2E на VPS (тяжёлый MP4 + Celery render).
+
+**Критические фиксы в релизе:**
+- `redis>=6.1` для Celery;
+- Local Bot API + `TELEGRAM_LOCAL` для файлов >20 MB;
+- фоновая загрузка видео (не блокирует polling);
+- `drop_pending_updates` + `telegram-diag`;
+- исправлен timeout в `create_bot()` (секунды, не `ClientTimeout`).
 
 ## Матрица приёмки (кратко)
 
