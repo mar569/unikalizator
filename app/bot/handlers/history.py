@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -38,10 +40,26 @@ async def show_history(callback: CallbackQuery) -> None:
 
     lines = []
     buttons = []
+    now = datetime.now(timezone.utc)
     for job in jobs:
         prog = int(job.progress)
+        if job.status == JobStatusEnum.PROCESSING and prog < 1:
+            prog = 1 if job.progress > 0 else prog
         if job.status == JobStatusEnum.PROCESSING and prog < 100:
-            prog_line = f"прогресс {prog}% (кодирование FFmpeg на сервере)"
+            stale = False
+            if job.started_at is not None:
+                age_s = (now - job.started_at).total_seconds()
+                if int(job.progress) < 1 and age_s > 180:
+                    stale = True
+                elif age_s > 600 and prog < 50:
+                    stale = True
+            if stale:
+                prog_line = (
+                    f"прогресс {prog}% — давно нет движения. "
+                    "Детали → «Повторить рендер» или подождите авто-восстановление (~3 мин)"
+                )
+            else:
+                prog_line = f"прогресс {prog}% (кодирование FFmpeg на сервере)"
         elif job.status == JobStatusEnum.QUEUED:
             prog_line = "в очереди — выполняется предыдущая задача" if prog == 0 else f"прогресс {prog}%"
         else:
@@ -178,7 +196,7 @@ async def history_retry(callback: CallbackQuery) -> None:
             show_alert=True,
         )
         return
-    await callback.answer(f"Новая задача #{new_job.id} в очереди")
+    await callback.answer(f"Задача #{new_job.id} снова в очереди")
     await callback.message.answer(
         f"🔁 Повторный рендер запущен.\nЗадача #{new_job.id} • {new_job.variants_count} вариант(ов)."
     )

@@ -49,7 +49,14 @@ def process_video_job(self, job_id: int) -> dict[str, str]:
     )
     telegram_id: int | None = None
 
+    from app.services.job_recovery import recover_stale_jobs
     from app.services.maintenance import check_disk_space, cleanup_temp_files
+
+    with session_scope() as session:
+        recovered = recover_stale_jobs(session, exclude_job_id=job_id)
+        if recovered:
+            session.commit()
+            logger.info("recovered %s stale job(s) before id=%s", recovered, job_id)
 
     disk = check_disk_space()
     if not disk["ok"]:

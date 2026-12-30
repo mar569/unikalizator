@@ -117,6 +117,47 @@ class JobRepository:
         self._session.flush()
         return output
 
+    def reset_for_requeue(self, job: ProcessingJob) -> None:
+        """Сброс зависшей задачи перед повторной постановкой в Celery."""
+        job.status = JobStatusEnum.QUEUED
+        job.progress = 0.0
+        job.error_message = None
+        job.started_at = None
+        job.completed_at = None
+        job.celery_task_id = None
+        self._session.flush()
+
+    def list_stale_jobs(
+        self,
+        *,
+        zero_progress_minutes: int,
+        queued_minutes: int,
+        exclude_job_id: int | None = None,
+    ) -> list[ProcessingJob]:
+        now = datetime.now(timezone.utc)
+        zero_cutoff = now - timedelta(minutes=zero_progress_minutes)
+        queued_cutoff = now - timedelta(minutes=queued_minutes)
+        stmt = select(ProcessingJob).where(
+            (
+                (ProcessingJob.status == JobStatusEnum.PROCESSING)
+                & (ProcessingJob.progress < 1.0)
+                & ProcessingJob.started_at.isnot(None)
+                & (ProcessingJob.started_at < zero_cutoff)
+            )
+            | (
+                (ProcessingJob.status == JobStatusEnum.QUEUED)
+                & (ProcessingJob.created_at < queued_cutoff)
+            )
+            | (
+                (ProcessingJob.status == JobStatusEnum.PROCESSING)
+                & ProcessingJob.started_at.is_(None)
+                & (ProcessingJob.created_at < zero_cutoff)
+            )
+        )
+        if exclude_job_id is not None:
+            stmt = stmt.where(ProcessingJob.id != exclude_job_id)
+        return list(self._session.scalars(stmt))
+
     def set_celery_task_id(self, job: ProcessingJob, task_id: str) -> None:
         job.celery_task_id = task_id
         self._session.flush()

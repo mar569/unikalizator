@@ -78,21 +78,40 @@ class JobService:
         self._session.commit()
         return True
 
-    def requeue_job(self, job_id: int, user_id: int):
+    def restart_job(self, job_id: int, user_id: int):
+        """Повторно поставить ту же задачу в очередь (без дубля #4 при зависшем PROCESSING)."""
+        from app.database.models import JobStatusEnum
+
         job = self._jobs.get(job_id, user_id)
         if not job or (not job.template_id and not job.processing_profile):
             return None
-        if not Path(job.source_file).is_file():
+        if job.status in {
+            JobStatusEnum.COMPLETED,
+            JobStatusEnum.CANCELLED,
+        }:
             return None
-        return self.create_and_enqueue(
-            user_id=user_id,
-            telegram_id=job.user.telegram_id,
-            template_id=job.template_id,
-            processing_profile=job.processing_profile,
-            source_path=job.source_file,
-            source_filename=job.source_filename,
-            variants_count=job.variants_count,
-        )
+        if not Path(job.source_file).is_file():
+            self._jobs.set_status(
+                job,
+                JobStatusEnum.FAILED,
+                error_message="Исходник не найден на сервере — загрузите файл снова",
+            )
+            self._session.commit()
+            return None
+        if job.celery_task_id:
+            from app.tasks.celery_app import celery_app
+
+            celery_app.control.revoke(job.celery_task_id, terminate=True, signal="SIGTERM")
+        self._jobs.reset_for_requeue(job)
+        async_result = process_video_job.delay(job.id)
+        self._jobs.set_celery_task_id(job, async_result.id)
+        self._jobs.add_log(job.id, "INFO", f"Restarted by user, celery {async_result.id}")
+        self._session.commit()
+        return job
+
+    def requeue_job(self, job_id: int, user_id: int):
+        """Совместимость: всегда перезапуск той же записи в БД."""
+        return self.restart_job(job_id, user_id)
 
     def delete_job_outputs(self, job_id: int, user_id: int) -> bool:
         job = self._jobs.get(job_id, user_id)

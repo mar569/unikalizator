@@ -22,3 +22,16 @@ celery_app.conf.update(
     enable_utc=True,
     result_expires=86400,
 )
+
+from celery.signals import worker_ready  # noqa: E402
+
+
+@worker_ready.connect
+def _recover_jobs_on_worker_start(sender=None, **kwargs) -> None:
+    from app.database.session import session_scope
+    from app.services.job_recovery import recover_stale_jobs
+
+    with session_scope() as session:
+        recovered = recover_stale_jobs(session)
+        if recovered:
+            session.commit()
