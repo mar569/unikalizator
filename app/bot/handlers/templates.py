@@ -31,7 +31,7 @@ async def _user_id(session, telegram_id: int, username: str | None) -> int:
 
 @router.callback_query(F.data == "menu:templates")
 async def list_templates(callback: CallbackQuery) -> None:
-    async def load(session):
+    def load(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         return TemplateService(session).list_templates(uid)
 
@@ -77,7 +77,7 @@ async def create_template_finish(message: Message, state: FSMContext) -> None:
     else:
         description = (message.text or "").strip() or None
 
-    async def create(session):
+    def create(session):
         uid = await _user_id(session, message.from_user.id, message.from_user.username)
         entity, _ = TemplateService(session).create(uid, name, description)
         return entity.id
@@ -94,7 +94,7 @@ async def create_template_finish(message: Message, state: FSMContext) -> None:
 async def open_template(callback: CallbackQuery) -> None:
     template_id = int(callback.data.split(":")[-1])
 
-    async def load(session):
+    def load(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         tpl = TemplateService(session).get_template(uid, template_id)
         if not tpl:
@@ -159,7 +159,7 @@ async def _mutate_config(callback: CallbackQuery, mutator) -> None:
     parts = callback.data.split(":")
     template_id = int(parts[-1])
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         loaded = _load_edit(session, uid, template_id)
         if not loaded:
@@ -274,7 +274,7 @@ async def ed_t_srt_file(message: Message, state: FSMContext) -> None:
     dest = dest_dir / name
     await message.bot.download(message.document.file_id, destination=dest)
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, message.from_user.id, message.from_user.username)
         loaded = _load_edit(session, uid, template_id)
         if not loaded:
@@ -330,7 +330,7 @@ async def ed_g_logo_path_value(message: Message, state: FSMContext) -> None:
         await message.answer("Файл не найден. Отправьте PNG документом.")
         return
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, message.from_user.id, message.from_user.username)
         loaded = _load_edit(session, uid, template_id)
         if not loaded:
@@ -516,7 +516,7 @@ async def ed_t_title_value(message: Message, state: FSMContext) -> None:
     template_id = data["editing_template_id"]
     text = (message.text or "").strip()
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, message.from_user.id, message.from_user.username)
         loaded = _load_edit(session, uid, template_id)
         if not loaded:
@@ -544,7 +544,7 @@ async def ed_save(callback: CallbackQuery) -> None:
 async def tpl_duplicate(callback: CallbackQuery) -> None:
     template_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         service = TemplateService(session)
         tpl = service.get_template(uid, template_id)
@@ -561,7 +561,7 @@ async def tpl_duplicate(callback: CallbackQuery) -> None:
 async def tpl_default(callback: CallbackQuery) -> None:
     template_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         service = TemplateService(session)
         tpl = service.get_template(uid, template_id)
@@ -586,7 +586,7 @@ async def tpl_delete_ask(callback: CallbackQuery) -> None:
 async def tpl_delete_confirm(callback: CallbackQuery) -> None:
     template_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         uid = await _user_id(session, callback.from_user.id, callback.from_user.username)
         service = TemplateService(session)
         tpl = service.get_template(uid, template_id)

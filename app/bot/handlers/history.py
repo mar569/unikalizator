@@ -23,7 +23,7 @@ def _job_mode_label(job) -> str:
 
 @router.callback_query(F.data == "menu:history")
 async def show_history(callback: CallbackQuery) -> None:
-    async def load(session):
+    def load(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
@@ -59,7 +59,7 @@ async def show_history(callback: CallbackQuery) -> None:
 async def history_detail(callback: CallbackQuery) -> None:
     job_id = int(callback.data.split(":")[-1])
 
-    async def load(session):
+    def load(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
@@ -116,7 +116,7 @@ async def history_resend(callback: CallbackQuery) -> None:
     job_id = int(parts[2])
     variant = int(parts[3])
 
-    async def load(session):
+    def load(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
@@ -141,7 +141,7 @@ async def history_resend(callback: CallbackQuery) -> None:
 async def history_cancel(callback: CallbackQuery) -> None:
     job_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
@@ -156,7 +156,7 @@ async def history_cancel(callback: CallbackQuery) -> None:
 async def history_retry(callback: CallbackQuery) -> None:
     job_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
@@ -180,7 +180,7 @@ async def history_retry(callback: CallbackQuery) -> None:
 async def history_delete_outputs(callback: CallbackQuery) -> None:
     job_id = int(callback.data.split(":")[-1])
 
-    async def work(session):
+    def work(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,

@@ -16,7 +16,7 @@ router = Router(name="start")
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
 
-    async def register(session):
+    def register(session):
         UserRepository(session).get_or_create(
             telegram_id=message.from_user.id,
             username=message.from_user.username,

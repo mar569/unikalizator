@@ -163,7 +163,7 @@ async def _finish_video_upload(
 
         await run_db(validate)
 
-        async def load_user(session):
+        def load_user(session):
             return UserRepository(session).get_or_create(
                 message.from_user.id,
                 message.from_user.username,
@@ -235,7 +235,7 @@ async def pick_profile(callback: CallbackQuery, state: FSMContext) -> None:
         data = await state.get_data()
         user_id = data.get("user_id")
 
-        async def load_templates(session):
+        def load_templates(session):
             return TemplateService(session).list_templates(user_id)
 
         templates = await run_db(load_templates)
@@ -283,7 +283,7 @@ async def pick_template_for_job(callback: CallbackQuery, state: FSMContext) -> N
     user_id = data.get("user_id")
     settings = get_settings()
 
-    async def verify(session):
+    def verify(session):
         tpl = TemplateService(session).get_template(user_id, template_id)
         if not tpl:
             return None
@@ -330,7 +330,7 @@ async def confirm_job(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.update_data(job_submitting=True)
 
-    async def enqueue(session):
+    def enqueue(session):
         job_service = JobService(session)
         return job_service.create_and_enqueue(
             user_id=data["user_id"],

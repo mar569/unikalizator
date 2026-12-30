@@ -14,7 +14,7 @@ router = Router(name="processing")
 async def job_status(callback: CallbackQuery) -> None:
     job_id = int(callback.data.split(":")[-1])
 
-    async def load(session):
+    def load(session):
         user = UserRepository(session).get_or_create(
             callback.from_user.id,
             callback.from_user.username,
