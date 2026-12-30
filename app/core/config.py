@@ -79,6 +79,22 @@ class Settings(BaseSettings):
 
     postgres_password: str | None = Field(default=None, alias="POSTGRES_PASSWORD")
 
+    @field_validator(
+        "celery_broker_url",
+        "celery_result_backend",
+        "celery_worker_concurrency",
+        "telegram_api_base_url",
+        "postgres_password",
+        mode="before",
+    )
+    @classmethod
+    def _empty_optional_to_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("storage_path", mode="before")
     @classmethod
     def _resolve_storage_path(cls, value: str | Path) -> Path:
