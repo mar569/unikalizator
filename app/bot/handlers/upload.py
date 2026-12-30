@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -118,56 +119,86 @@ async def receive_video(message: Message, state: FSMContext) -> None:
         )
         return
 
-    destination = storage.input_path_for_user(message.from_user.id, filename)
-    progress = await message.answer(f"⏳ Скачиваю {_size_mb(size)} MB, подождите…")
-    try:
-        await message.bot.download(file_id, destination=destination)
-    except Exception as exc:
-        logger.exception("telegram download failed for user %s", message.from_user.id)
-        destination.unlink(missing_ok=True)
-        await progress.edit_text(
-            f"Не удалось скачать файл из Telegram: {exc}\n"
-            f"Если файл больше {settings.telegram_bot_download_max_mb} MB — сожмите экспорт."
-        )
+    data = await state.get_data()
+    if data.get("upload_in_progress"):
+        await message.answer("Уже идёт загрузка файла — дождитесь окончания.")
         return
 
+    destination = storage.input_path_for_user(message.from_user.id, filename)
+    await state.update_data(upload_in_progress=True)
+    progress = await message.answer(
+        f"⏳ Скачиваю {_size_mb(size)} MB. Это может занять несколько минут — "
+        f"бот остаётся на связи (/start и меню работают)."
+    )
+    asyncio.create_task(
+        _finish_video_upload(
+            message=message,
+            state=state,
+            file_id=file_id,
+            filename=filename,
+            destination=destination,
+            progress_message_id=progress.message_id,
+        )
+    )
+
+
+async def _finish_video_upload(
+    *,
+    message: Message,
+    state: FSMContext,
+    file_id: str,
+    filename: str,
+    destination: Path,
+    progress_message_id: int,
+) -> None:
+    settings = get_settings()
     try:
+        await message.bot.download(file_id, destination=destination)
 
         def validate(session):
             VideoService(session).validate_source_file(destination)
 
         await run_db(validate)
-    except Exception as exc:
-        destination.unlink(missing_ok=True)
-        await message.answer(f"Не удалось принять файл: {exc}")
-        return
 
-    async def load_user(session):
-        return UserRepository(session).get_or_create(
-            message.from_user.id,
-            message.from_user.username,
+        async def load_user(session):
+            return UserRepository(session).get_or_create(
+                message.from_user.id,
+                message.from_user.username,
+            )
+
+        user = await run_db(load_user)
+        await state.update_data(
+            source_path=str(destination),
+            source_filename=Path(filename).name,
+            user_id=user.id,
+            variants_count=settings.default_variants_count,
+            template_id=None,
+            template_name=None,
+            processing_profile=None,
+            job_submitting=False,
+            upload_in_progress=False,
         )
-
-    user = await run_db(load_user)
-    await state.update_data(
-        source_path=str(destination),
-        source_filename=Path(filename).name,
-        user_id=user.id,
-        variants_count=settings.default_variants_count,
-        template_id=None,
-        template_name=None,
-        processing_profile=None,
-        job_submitting=False,
-    )
-    await state.set_state(CreateVideoStates.choose_profile)
-    try:
-        await progress.delete()
-    except Exception:
-        pass
-    await message.answer(
-        "Файл принят. Выберите профиль обработки:",
-        reply_markup=processing_profile_kb(),
-    )
+        await state.set_state(CreateVideoStates.choose_profile)
+        try:
+            await message.bot.delete_message(message.chat.id, progress_message_id)
+        except Exception:
+            pass
+        await message.answer(
+            "Файл принят. Выберите профиль обработки:",
+            reply_markup=processing_profile_kb(),
+        )
+    except Exception as exc:
+        logger.exception("video upload failed for user %s", message.from_user.id)
+        destination.unlink(missing_ok=True)
+        await state.update_data(upload_in_progress=False)
+        try:
+            await message.bot.edit_message_text(
+                chat_id=message.chat.id,
+                message_id=progress_message_id,
+                text=f"Не удалось принять файл: {exc}",
+            )
+        except Exception:
+            await message.answer(f"Не удалось принять файл: {exc}")
 
 
 @router.message(F.video | F.document)
