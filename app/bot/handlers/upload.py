@@ -197,9 +197,9 @@ async def _finish_video_upload(
         user_message = f"Не удалось принять файл: {exc}"
         if "Local Bot API" in str(exc) or "TELEGRAM_API_BASE_URL" in str(exc):
             user_message += (
-                "\n\nПроверьте на сервере: сервис telegram-bot-api запущен, "
-                "в .env задан TELEGRAM_API_BASE_URL=http://telegram-bot-api:8081, "
-                "бот пересобран (docker compose up -d --build bot)."
+                "\n\nПроверьте: контейнеры bot и telegram-bot-api запущены, "
+                "у bot смонтирован volume telegram_bot_api_data (ro), "
+                "telegram-bot-api с entrypoint scripts/telegram-bot-api-entrypoint.sh (uid 1000)."
             )
         try:
             await message.bot.edit_message_text(
