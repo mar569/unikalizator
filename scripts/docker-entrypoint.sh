@@ -13,6 +13,9 @@ case "$1" in
   check)
     exec python -m app.main check
     ;;
+  telegram-diag)
+    exec python -m app.main telegram-diag
+    ;;
   bot)
     exec python -m app.main bot
     ;;

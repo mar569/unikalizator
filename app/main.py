@@ -33,6 +33,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     sub.add_parser("bot", help="Запуск Telegram-бота (polling)")
+    sub.add_parser("telegram-diag", help="Проверка BOT_TOKEN и Telegram API (getMe, webhook)")
     return parser
 
 
@@ -101,6 +102,35 @@ def run_check(*, skip_ffmpeg: bool, skip_db: bool) -> int:
     return 0
 
 
+def run_telegram_diag() -> int:
+    import asyncio
+
+    from app.bot.factory import create_bot
+    from app.core.security import parse_admin_ids
+
+    settings = get_settings()
+    admins = parse_admin_ids(settings.telegram_admin_ids)
+
+    async def _run() -> int:
+        bot = create_bot()
+        try:
+            me = await bot.get_me()
+            logger.info("getMe: @%s id=%s", me.username, me.id)
+            info = await bot.get_webhook_info()
+            logger.info("webhook url=%s pending=%s", info.url or "(none)", info.pending_update_count)
+            if settings.telegram_api_base_url:
+                logger.info("TELEGRAM_API_BASE_URL=%s", settings.telegram_api_base_url)
+            logger.info("TELEGRAM_ADMIN_IDS count=%s", len(admins))
+            return 0
+        except Exception as exc:
+            logger.error("Telegram API error: %s", exc)
+            return 1
+        finally:
+            await bot.session.close()
+
+    return asyncio.run(_run())
+
+
 def run_bot() -> int:
     from app.bot.runner import run_polling_entrypoint
 
@@ -121,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "check":
         return run_check(skip_ffmpeg=args.skip_ffmpeg, skip_db=args.skip_db)
+    if args.command == "telegram-diag":
+        return run_telegram_diag()
     if args.command == "bot":
         try:
             return run_bot()
